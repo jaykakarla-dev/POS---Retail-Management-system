@@ -51,7 +51,7 @@ export const BarcodeLabelPrintModal: React.FC<{
       className={
         layout === 'thermal-roll'
           ? 'receipt-paper-80mm mx-auto bg-white p-2 space-y-2'
-          : 'a4-print-sheet max-w-4xl mx-auto bg-white p-4 grid grid-cols-3 gap-3'
+          : 'a4-print-sheet max-w-4xl mx-auto bg-white p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 print:grid-cols-3 gap-3'
       }
     >
       {labels.map((p, idx) => (
@@ -82,13 +82,13 @@ export const BarcodeLabelPrintModal: React.FC<{
       {printableRoot && createPortal(stickerSheet, printableRoot)}
 
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4 no-print"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-2.5 sm:p-4 no-print"
         role="dialog"
         aria-modal="true"
         aria-label="Printable Barcode Labels"
       >
-        <div className="bg-white rounded-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200">
-          <div className="bg-slate-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white rounded-2xl max-w-5xl w-full max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl border border-slate-200">
+          <div className="bg-slate-900 text-white px-4 sm:px-5 py-3 sm:py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <Barcode className="w-5 h-5 text-emerald-400" />
               <div>

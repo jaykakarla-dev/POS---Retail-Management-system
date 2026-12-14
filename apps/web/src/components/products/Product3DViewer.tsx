@@ -93,7 +93,7 @@ export const Product3DViewer: React.FC<{ product: Product }> = ({ product }) => 
           </button>
         </div>
 
-        <div className="relative h-[300px] sm:h-[320px] flex items-center justify-center bg-white overflow-hidden">
+        <div className="relative h-[230px] sm:h-[300px] md:h-[320px] flex items-center justify-center bg-white overflow-hidden">
           <img
             src={currentUrl}
             alt={`${product.name} — view ${activeIdx + 1}`}

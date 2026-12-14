@@ -24,13 +24,13 @@ export const ProductDetailModal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-2.5 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Product Gallery — ${product.name}`}
     >
-      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 sticky top-0 bg-white z-20">
+      <div className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92dvh] overflow-y-auto">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-200 sticky top-0 bg-white z-20">
           <div>
             <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-700 font-bold">
               {store.name} · SKU {product.sku}
@@ -49,7 +49,7 @@ export const ProductDetailModal: React.FC<{
           </button>
         </div>
 
-        <div className="grid lg:grid-cols-12 gap-6 p-6">
+        <div className="grid lg:grid-cols-12 gap-4 sm:gap-6 p-4 sm:p-6">
           {/* Left: Interactive 3D & 4-Side Inspection */}
           <div className="lg:col-span-7">
             <Product3DViewer product={product} />

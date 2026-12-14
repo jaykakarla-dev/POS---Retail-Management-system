@@ -185,7 +185,7 @@ export const CustomerAppPage: React.FC = () => {
   const cur = activeStore.currencySymbol || '₹';
 
   return (
-    <div className="min-h-screen bg-slate-900 py-4 px-2 sm:px-4 flex flex-col items-center">
+    <div className="min-h-dvh bg-slate-900 py-2 px-1.5 sm:py-4 sm:px-4 flex flex-col items-center">
       {showSplash && (
         <SplashScreen
           variant="customer"
@@ -196,7 +196,7 @@ export const CustomerAppPage: React.FC = () => {
       )}
 
       {/* Mobile Device Viewport Shell */}
-      <div className="w-full max-w-[430px] bg-slate-50 rounded-[34px] shadow-2xl border-[6px] border-slate-800 overflow-hidden flex flex-col min-h-[780px] max-h-[860px] relative">
+      <div className="w-full max-w-[430px] bg-slate-50 rounded-2xl sm:rounded-[34px] shadow-2xl border sm:border-[6px] border-slate-800 overflow-hidden flex flex-col min-h-[calc(100dvh-8.5rem)] sm:min-h-[700px] sm:max-h-[min(860px,calc(100dvh-5rem))] relative">
         {/* App Header */}
         <header className="bg-emerald-800 text-white px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -360,13 +360,13 @@ export const CustomerAppPage: React.FC = () => {
           {tab === 'browse' && (
             <div className="space-y-3">
               <h2 className="font-heading font-bold text-base">Full Store Catalog (Tap for 4 Photos)</h2>
-              <div className="flex gap-1.5 overflow-x-auto pb-1">
+              <div className="flex flex-wrap gap-1.5 pb-1">
                 {browseCategories.map((cat) => (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setBrowseCategory(cat)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
                       browseCategory === cat
                         ? 'bg-emerald-700 text-white'
                         : 'bg-white border border-slate-200 text-slate-700'

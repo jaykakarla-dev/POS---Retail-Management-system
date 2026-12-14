@@ -448,7 +448,7 @@ export const PosTerminalPage: React.FC = () => {
   const cur = activeStore.currencySymbol || '₹';
 
   return (
-    <div className="lg:h-[calc(100vh-57px)] lg:overflow-hidden min-h-[calc(100vh-57px)] bg-slate-100 flex flex-col">
+    <div className="xl:h-[calc(100vh-57px)] xl:overflow-hidden lg:h-[calc(100vh-121px)] lg:overflow-hidden min-h-[calc(100dvh-8.5rem)] bg-slate-100 flex flex-col">
       {/* POS Top Register Bar */}
       <div className="shrink-0 bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800">
         <div className="flex flex-wrap items-center gap-3">
@@ -561,7 +561,7 @@ export const PosTerminalPage: React.FC = () => {
           </form>
 
           {/* Categories */}
-          <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
+          <div className="shrink-0 flex flex-wrap lg:flex-nowrap items-center gap-1.5 lg:overflow-x-auto custom-scrollbar lg:pb-1">
             {categories.map((cat) => (
               <button
                 key={cat}
@@ -726,7 +726,7 @@ export const PosTerminalPage: React.FC = () => {
                   }
                 }}
                 aria-label="Pick Saved Customer"
-                className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-medium"
+                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-medium truncate"
               >
                 <option value="">Select saved customer ({savedCustomers.length}) or enter walk-in...</option>
                 {savedCustomers.map((c) => (
@@ -761,27 +761,27 @@ export const PosTerminalPage: React.FC = () => {
               <div className="text-[11px] font-semibold text-emerald-700">{customerSavedNotice}</div>
             )}
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Customer Name"
                 aria-label="Customer Name"
-                className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                className="min-w-0 w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
               />
               <input
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 placeholder="Mobile (optional)"
                 aria-label="Customer Phone"
-                className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                className="min-w-0 w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
               />
               <input
                 value={customerGstin}
                 onChange={(e) => setCustomerGstin(e.target.value)}
                 placeholder="B2B GSTIN (opt)"
                 aria-label="Customer GSTIN"
-                className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-mono"
+                className="min-w-0 w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-mono"
               />
             </div>
 
@@ -1150,7 +1150,7 @@ export const PosTerminalPage: React.FC = () => {
             )}
 
             {paymentMethod === 'SPLIT' && (
-              <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                 <label>
                   Cash
                   <input

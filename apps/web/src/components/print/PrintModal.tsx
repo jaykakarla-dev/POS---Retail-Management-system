@@ -89,13 +89,13 @@ export const PrintBillModal: React.FC<PrintBillModalProps> = ({
       {printableRoot && createPortal(content, printableRoot)}
 
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4 no-print"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-2.5 sm:p-4 no-print"
         role="dialog"
         aria-modal="true"
         aria-label="Printable Document Preview"
       >
-        <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-slate-900 text-white">
+        <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 sm:py-3.5 bg-slate-900 text-white">
             <div className="flex items-center gap-2.5">
               <Receipt className="w-5 h-5 text-emerald-400" />
               <div>
@@ -163,7 +163,7 @@ export const PrintBillModal: React.FC<PrintBillModalProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto bg-slate-100 p-6">
+          <div className="flex-1 overflow-y-auto overflow-x-auto bg-slate-100 p-3 sm:p-6">
             {order && order.items.length >= 15 && format !== 'a4' && (
               <div className="max-w-md mx-auto mb-3 flex items-center gap-2 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900">
                 <FileText className="w-4 h-4 text-emerald-700 shrink-0" />

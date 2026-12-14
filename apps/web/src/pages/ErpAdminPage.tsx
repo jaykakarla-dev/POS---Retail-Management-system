@@ -489,12 +489,12 @@ export const ErpAdminPage: React.FC = () => {
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
             <select
               value={activeStore.id}
               onChange={(e) => setActiveStoreId(e.target.value)}
               aria-label="ERP Active Store"
-              className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs font-semibold"
+              className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs font-semibold max-w-full min-w-0 w-full sm:w-auto"
             >
               {stores.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -528,7 +528,7 @@ export const ErpAdminPage: React.FC = () => {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="max-w-7xl mx-auto mt-4 flex items-center gap-1.5 overflow-x-auto pb-1">
+        <div className="max-w-7xl mx-auto mt-4 flex flex-wrap items-center gap-1.5 pb-1">
           {(
             [
               { id: 'overview', label: 'Overview & KPIs', icon: BarChart3 },
@@ -580,7 +580,7 @@ export const ErpAdminPage: React.FC = () => {
         {/* TAB 1: OVERVIEW & ANALYTICS */}
         {tab === 'overview' && analytics && (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
               {[
                 {
                   label: 'Total Revenue',
@@ -615,10 +615,10 @@ export const ErpAdminPage: React.FC = () => {
               ].map((kpi) => (
                 <div
                   key={kpi.label}
-                  className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs"
+                  className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs min-w-0"
                 >
                   <div className="text-xs font-semibold text-slate-500">{kpi.label}</div>
-                  <div className={`font-heading text-2xl font-extrabold mt-1 ${kpi.tone}`}>
+                  <div className={`font-heading text-xl sm:text-2xl font-extrabold mt-1 break-words ${kpi.tone}`}>
                     {kpi.value}
                   </div>
                   <div className="text-[11px] text-slate-500 mt-1">{kpi.sub}</div>

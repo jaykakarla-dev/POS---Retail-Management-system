@@ -287,7 +287,7 @@ export const DeliveryAppPage: React.FC = () => {
   // Rider Login Screen
   if (!driverSession) {
     return (
-      <div className="min-h-screen bg-slate-950 py-6 px-4 flex flex-col items-center justify-center">
+      <div className="min-h-dvh bg-slate-950 py-3 px-2 sm:py-6 sm:px-4 flex flex-col items-center justify-center">
         {showSplash && (
           <SplashScreen
             variant="driver"
@@ -295,7 +295,7 @@ export const DeliveryAppPage: React.FC = () => {
             onFinish={() => setShowSplash(false)}
           />
         )}
-        <div className="w-full max-w-[430px] bg-slate-900 text-white rounded-[34px] shadow-2xl border-[6px] border-slate-800 p-6 space-y-5">
+        <div className="w-full max-w-[430px] bg-slate-900 text-white rounded-2xl sm:rounded-[34px] shadow-2xl border sm:border-[6px] border-slate-800 p-4 sm:p-6 space-y-5">
           <div className="flex items-center gap-3">
             <BrandMark variant="driver" size={50} />
             <div>
@@ -391,7 +391,7 @@ export const DeliveryAppPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 py-4 px-2 sm:px-4 flex flex-col items-center">
+    <div className="min-h-dvh bg-slate-950 py-2 px-1.5 sm:py-4 sm:px-4 flex flex-col items-center">
       {showSplash && (
         <SplashScreen
           variant="driver"
@@ -401,7 +401,7 @@ export const DeliveryAppPage: React.FC = () => {
       )}
 
       {/* Multi-Page Mobile Rider Device Shell */}
-      <div className="w-full max-w-[430px] bg-slate-900 text-white rounded-[34px] shadow-2xl border-[6px] border-slate-800 overflow-hidden flex flex-col min-h-[780px] max-h-[860px]">
+      <div className="w-full max-w-[430px] bg-slate-900 text-white rounded-2xl sm:rounded-[34px] shadow-2xl border sm:border-[6px] border-slate-800 overflow-hidden flex flex-col min-h-[calc(100dvh-8.5rem)] sm:min-h-[700px] sm:max-h-[min(860px,calc(100dvh-5rem))]">
         {/* Header */}
         <header className="bg-slate-950 px-4 pt-4 pb-3 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">

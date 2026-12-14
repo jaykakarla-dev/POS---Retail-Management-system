@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Images,
@@ -58,8 +58,14 @@ export const StorefrontPage: React.FC = () => {
     refreshProducts,
   } = useStore();
   const { customerSession, logoutRole } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get('category') || 'All');
+
+  useEffect(() => {
+    const urlCat = searchParams.get('category') || 'All';
+    setSelectedCategory(urlCat);
+  }, [searchParams]);
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -112,6 +118,26 @@ export const StorefrontPage: React.FC = () => {
     );
     return ['All', ...cats];
   }, [storeCategories, products]);
+
+  useEffect(() => {
+    if (selectedCategory !== 'All' && categories.length > 1 && !categories.includes(selectedCategory)) {
+      setSelectedCategory('All');
+      const next = new URLSearchParams(searchParams);
+      next.delete('category');
+      setSearchParams(next, { replace: true });
+    }
+  }, [activeStore?.id, categories, selectedCategory, searchParams, setSearchParams]);
+
+  function handleSelectCategory(cat: string) {
+    setSelectedCategory(cat);
+    const next = new URLSearchParams(searchParams);
+    if (cat === 'All') {
+      next.delete('category');
+    } else {
+      next.set('category', cat);
+    }
+    setSearchParams(next, { replace: true });
+  }
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -309,7 +335,7 @@ export const StorefrontPage: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setActiveStoreId(s.id);
-                  setSelectedCategory('All');
+                  handleSelectCategory('All');
                   setCart([]);
                   setTrackedDelivery(null);
                 }}
@@ -477,13 +503,13 @@ export const StorefrontPage: React.FC = () => {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-7">
         {/* Category Filter Strip & Cart Button */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="flex flex-wrap items-center gap-2">
             {categories.map((cat) => (
               <button
                 key={cat}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                onClick={() => handleSelectCategory(cat)}
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                   selectedCategory === cat
                     ? 'bg-emerald-700 text-white shadow-xs'
                     : 'bg-white text-slate-700 border border-slate-200 hover:border-emerald-400'
@@ -497,7 +523,7 @@ export const StorefrontPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setCartOpen(true)}
-            className="inline-flex items-center gap-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 text-sm font-bold shadow-sm transition cursor-pointer"
+            className="w-full sm:w-auto justify-center inline-flex items-center gap-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 text-sm font-bold shadow-sm transition cursor-pointer"
           >
             <ShoppingCart className="w-4 h-4 text-emerald-400" />
             <span>Cart ({cartSummary.totalCount})</span>
@@ -832,8 +858,8 @@ export const StorefrontPage: React.FC = () => {
 
       {/* Orders & Tracking Modal */}
       {ordersModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
               <h2 className="font-heading font-bold text-lg">
                 Recent Orders & Printable Bills — {activeStore.name}

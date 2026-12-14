@@ -302,7 +302,7 @@ export const MobilePosAppPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-900 py-5 px-3 flex flex-col items-center justify-start">
+    <div className="min-h-dvh bg-slate-900 py-2 px-1.5 sm:py-5 sm:px-3 flex flex-col items-center justify-start">
       {showSplash && (
         <SplashScreen
           variant="pos"
@@ -312,7 +312,7 @@ export const MobilePosAppPage: React.FC = () => {
       )}
 
       {/* Handheld Mobile POS App Frame */}
-      <div className="w-full max-w-[430px] bg-slate-50 rounded-[34px] border-[7px] border-slate-800 shadow-2xl overflow-hidden flex flex-col h-[845px] max-h-[calc(100vh-5rem)]">
+      <div className="w-full max-w-[430px] bg-slate-50 rounded-2xl sm:rounded-[34px] border sm:border-[7px] border-slate-800 shadow-2xl overflow-hidden flex flex-col min-h-[calc(100dvh-8.5rem)] sm:h-[820px] sm:min-h-0 sm:max-h-[calc(100dvh-5rem)]">
         {/* App Top Header */}
         <header className="bg-emerald-950 text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -654,7 +654,7 @@ export const MobilePosAppPage: React.FC = () => {
                   </span>
                   <span className="text-[11px] text-slate-400">{filteredProducts.length} SKUs</span>
                 </div>
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                <div className="flex flex-wrap gap-1.5 pb-1">
                   {categories.map((cat) => (
                     <button
                       key={cat}
@@ -713,13 +713,13 @@ export const MobilePosAppPage: React.FC = () => {
                   className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
                 />
               </div>
-              <div className="flex gap-1.5 overflow-x-auto pb-1">
+              <div className="flex flex-wrap gap-1.5 pb-1">
                 {categories.map((cat) => (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setSelectedCategory(cat)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
                       selectedCategory === cat
                         ? 'bg-emerald-700 text-white'
                         : 'bg-white border border-slate-200 text-slate-700'

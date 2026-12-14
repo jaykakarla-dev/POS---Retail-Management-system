@@ -194,7 +194,7 @@ export const ErpInventoryReportsPanel: React.FC<{
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {(
               [
                 { id: 'STOCK_IN', label: 'Stock In (+)', icon: ArrowUpCircle, cls: 'bg-emerald-700 border-emerald-700 text-white' },
@@ -240,7 +240,7 @@ export const ErpInventoryReportsPanel: React.FC<{
             </select>
           </label>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <label className="space-y-1">
               <span className="font-semibold">
                 {action === 'AUDIT_SET' ? 'Physical Count' : 'Quantity'}
@@ -255,7 +255,7 @@ export const ErpInventoryReportsPanel: React.FC<{
                 className="w-full px-2.5 py-2 rounded-lg border border-slate-300 font-mono font-bold"
               />
             </label>
-            <label className="space-y-1 col-span-2">
+            <label className="space-y-1 sm:col-span-2">
               <span className="font-semibold">Challan / Reference ID (optional)</span>
               <input
                 value={refInput}

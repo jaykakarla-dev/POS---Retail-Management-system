@@ -36,7 +36,7 @@ export const CustomerViewPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col">
       {/* Top Pole Display Bar */}
-      <header className="px-6 py-4 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
+      <header className="px-4 sm:px-6 py-3 sm:py-4 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="flex items-center gap-3">
           <BrandMark variant="pos" size={44} />
           <div>
@@ -47,12 +47,12 @@ export const CustomerViewPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
           <select
             value={activeStore.id}
             onChange={(e) => setActiveStoreId(e.target.value)}
             aria-label="Customer View Store"
-            className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold"
+            className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold max-w-full min-w-0"
           >
             {stores.map((s) => (
               <option key={s.id} value={s.id}>
@@ -81,7 +81,7 @@ export const CustomerViewPage: React.FC = () => {
       </header>
 
       {/* Main Customer Display Canvas */}
-      <main className="flex-1 grid lg:grid-cols-12 gap-6 p-6 max-w-7xl w-full mx-auto">
+      <main className="flex-1 grid lg:grid-cols-12 gap-4 sm:gap-6 p-4 sm:p-6 pb-20 xl:pb-6 max-w-7xl w-full mx-auto">
         {/* Left: Live Scanned Items Stream */}
         <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-3xl p-6 flex flex-col">
           <div className="flex items-center justify-between pb-4 border-b border-slate-800">
