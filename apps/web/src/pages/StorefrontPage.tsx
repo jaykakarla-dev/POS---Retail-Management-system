@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
+  ChevronDown,
   Images,
   LogIn,
   LogOut,
@@ -68,6 +69,7 @@ export const StorefrontPage: React.FC = () => {
   }, [searchParams]);
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [cartItemsExpanded, setCartItemsExpanded] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authPrompt, setAuthPrompt] = useState<string | null>(null);
   const [pendingAdd, setPendingAdd] = useState<{ product: Product; qty: number } | null>(null);
@@ -95,6 +97,16 @@ export const StorefrontPage: React.FC = () => {
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
   const [trackedDelivery, setTrackedDelivery] = useState<DeliveryAssignment | null>(null);
   const [printOrder, setPrintOrder] = useState<Order | null>(null);
+
+  useEffect(() => {
+    if (!cartOpen) return;
+    setCartItemsExpanded(true);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCartOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cartOpen]);
 
   // Live WebSocket updates for tracked delivery
   useRealtimeChannel(
@@ -501,38 +513,22 @@ export const StorefrontPage: React.FC = () => {
 
       {/* Main Catalog Area */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-7">
-        {/* Category Filter Strip & Cart Button */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-          <div className="flex flex-wrap items-center gap-2">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => handleSelectCategory(cat)}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                  selectedCategory === cat
-                    ? 'bg-emerald-700 text-white shadow-xs'
-                    : 'bg-white text-slate-700 border border-slate-200 hover:border-emerald-400'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setCartOpen(true)}
-            className="w-full sm:w-auto justify-center inline-flex items-center gap-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 text-sm font-bold shadow-sm transition cursor-pointer"
-          >
-            <ShoppingCart className="w-4 h-4 text-emerald-400" />
-            <span>Cart ({cartSummary.totalCount})</span>
-            {cartSummary.grandTotal > 0 && (
-              <span className="font-mono text-emerald-300">
-                {formatMoney(cartSummary.grandTotal, cur)}
-              </span>
-            )}
-          </button>
+        {/* Category Filter Strip */}
+        <div className="flex flex-wrap items-center gap-2 mb-6">
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => handleSelectCategory(cat)}
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                selectedCategory === cat
+                  ? 'bg-emerald-700 text-white shadow-xs'
+                  : 'bg-white text-slate-700 border border-slate-200 hover:border-emerald-400'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
         </div>
 
         {/* Product Grid */}
@@ -683,178 +679,277 @@ export const StorefrontPage: React.FC = () => {
         )}
       </main>
 
-      {/* Checkout Drawer */}
-      {cartOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/55 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <ShoppingCart className="w-5 h-5 text-emerald-700" />
-                <h2 className="font-heading font-bold text-lg text-slate-900">
+      {/* Floating Round Bottom-Right Cart Trigger (Shown When Customer/Visitor Adds Items) */}
+      {cart.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setCartOpen((prev) => !prev)}
+          aria-expanded={cartOpen}
+          aria-label={`Open cart (${cartSummary.totalCount} items, ${formatMoney(cartSummary.grandTotal, cur)})`}
+          title={`View Cart (${cartSummary.totalCount} items · ${formatMoney(cartSummary.grandTotal, cur)})`}
+          className={`fixed right-4 sm:right-6 bottom-20 xl:bottom-6 z-[47] no-print w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center shadow-[0_12px_32px_rgba(4,120,87,0.42)] ring-4 ring-white transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer animate-cart-pop ${
+            cartOpen
+              ? 'bg-slate-900 text-emerald-400'
+              : 'bg-emerald-700 hover:bg-emerald-800 text-white'
+          }`}
+        >
+          <ShoppingCart className="w-6 h-6 sm:w-7 sm:h-7" />
+          <span className="absolute -top-1 -right-1 min-w-[24px] h-6 px-1.5 rounded-full bg-orange-600 text-white text-xs font-extrabold flex items-center justify-center shadow ring-2 ring-white font-mono">
+            {cartSummary.totalCount}
+          </span>
+        </button>
+      )}
+
+      {/* Animated Right-Side Checkout Cart Sidebar (Slides Right-to-Left + Wraps Cards Down Smoothly) */}
+      <div
+        className={`fixed inset-0 z-50 flex justify-end transition-opacity duration-300 no-print ${
+          cartOpen
+            ? 'opacity-100 pointer-events-auto bg-slate-950/55 backdrop-blur-xs'
+            : 'opacity-0 pointer-events-none bg-slate-950/0'
+        }`}
+        role={cartOpen ? 'dialog' : undefined}
+        aria-modal={cartOpen || undefined}
+        aria-hidden={!cartOpen}
+        aria-label="Shopping Cart Sidebar"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setCartOpen(false);
+        }}
+      >
+        <aside
+          className={`w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col transform transition-transform duration-300 ease-out ${
+            cartOpen ? 'translate-x-0' : 'translate-x-full'
+          }`}
+        >
+          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50/90 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                <ShoppingCart className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="font-heading font-bold text-base sm:text-lg text-slate-900 truncate">
                   Your Cart ({cartSummary.totalCount})
                 </h2>
+                <p className="text-[11px] text-slate-500 truncate">{activeStore.name}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setCartOpen(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setCartOpen(false)}
+              aria-label="Close cart sidebar"
+              className="min-w-[40px] min-h-[40px] rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
 
-            <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {cart.length === 0 ? (
-                <div className="text-center py-12 text-slate-500 text-sm">
-                  Your cart is empty. Add items from {activeStore.name}.
-                </div>
-              ) : (
-                <>
-                  <div className="divide-y divide-slate-100">
-                    {cart.map((entry) => (
-                      <div key={entry.product.id} className="py-3 flex items-center gap-3">
-                        <img
-                          src={entry.product.imageUrl}
-                          alt={entry.product.name}
-                          className="w-14 h-12 rounded-lg object-cover border border-slate-200"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="font-semibold text-xs text-slate-900 truncate">
-                            {entry.product.name}
-                          </div>
-                          <div className="text-[11px] font-mono text-slate-500">
-                            {formatMoney(entry.product.price, cur)} × {entry.qty} {entry.product.unit}
-                          </div>
-                          {entry.dimensionSummary && (
-                            <div className="text-[10px] font-mono text-amber-800">
-                              {entry.dimensionSummary}
-                            </div>
-                          )}
-                        </div>
-                        <div className="inline-flex items-center rounded-lg border border-slate-200">
-                          <button
-                            type="button"
-                            onClick={() => updateCartQty(entry.product.id, -1)}
-                            className="p-1.5 hover:bg-slate-100 cursor-pointer"
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="px-2 font-mono text-xs font-bold">{entry.qty}</span>
-                          <button
-                            type="button"
-                            onClick={() => updateCartQty(entry.product.id, 1)}
-                            className="p-1.5 hover:bg-slate-100 cursor-pointer"
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <form id="store-checkout-form" onSubmit={handleCheckout} className="space-y-3 pt-4 border-t border-slate-200">
-                    <h3 className="font-heading font-bold text-sm text-slate-900">
-                      Delivery Details & GPS Drop-off
-                    </h3>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <input
-                        required
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="Full Name"
-                        className="px-3 py-2 rounded-lg border border-slate-300 text-xs"
-                      />
-                      <input
-                        required
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        placeholder="Phone"
-                        className="px-3 py-2 rounded-lg border border-slate-300 text-xs"
-                      />
-                    </div>
-                    <textarea
-                      required
-                      rows={2}
-                      value={deliveryAddress}
-                      onChange={(e) => setDeliveryAddress(e.target.value)}
-                      placeholder="Full Delivery Address"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
-                    />
-                    <div className="flex items-center justify-between text-[11px] font-mono text-slate-600 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-emerald-700" />
-                        {deliveryLat.toFixed(4)}, {deliveryLng.toFixed(4)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleUseCurrentLocation}
-                        className="text-emerald-700 font-semibold hover:underline cursor-pointer"
-                      >
-                        Use Browser GPS
-                      </button>
-                    </div>
-
-                    <div>
-                      <div className="text-xs font-semibold text-slate-700 mb-1.5">Payment Mode</div>
-                      <div className="grid grid-cols-3 gap-2">
-                        {(['UPI', 'CARD', 'COD'] as const).map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => setPaymentMethod(m)}
-                            className={`py-2 rounded-lg text-xs font-bold border transition cursor-pointer ${
-                              paymentMethod === m
-                                ? 'bg-emerald-700 text-white border-emerald-700'
-                                : 'bg-white text-slate-700 border-slate-300'
-                            }`}
-                          >
-                            {m}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </form>
-                </>
-              )}
-            </div>
-
-            {cart.length > 0 && (
-              <div className="border-t border-slate-200 p-5 bg-slate-50 space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span>Taxable Subtotal</span>
-                  <span className="font-mono">{formatMoney(cartSummary.subtotal, cur)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>{activeStore.taxLabel} Tax</span>
-                  <span className="font-mono">{formatMoney(cartSummary.taxTotal, cur)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Express Delivery Fee</span>
-                  <span className="font-mono">{formatMoney(cartSummary.deliveryFee, cur)}</span>
-                </div>
-                {cartSummary.savings > 0 && (
-                  <div className="flex justify-between text-emerald-700 font-semibold">
-                    <span>MRP Savings</span>
-                    <span className="font-mono">-{formatMoney(cartSummary.savings, cur)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-base font-extrabold text-slate-900 pt-2 border-t border-slate-200">
-                  <span>Total Payable</span>
-                  <span className="font-mono">{formatMoney(cartSummary.grandTotal, cur)}</span>
-                </div>
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 custom-scrollbar">
+            {cart.length === 0 ? (
+              <div className="text-center py-12 space-y-3 text-slate-500 text-sm">
+                <p>Your cart is empty. Add items from {activeStore.name}.</p>
                 <button
-                  type="submit"
-                  form="store-checkout-form"
-                  disabled={submitting}
-                  className="w-full mt-2 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm shadow transition cursor-pointer"
+                  type="button"
+                  onClick={() => setCartOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
                 >
-                  {submitting ? 'Confirming & Dispatching...' : 'Place Order & Track Live GPS'}
+                  Continue Shopping
                 </button>
               </div>
+            ) : (
+              <>
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/60 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setCartItemsExpanded((prev) => !prev)}
+                    aria-expanded={cartItemsExpanded}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-slate-800 bg-slate-100/80 hover:bg-slate-100 transition-colors cursor-pointer"
+                  >
+                    <span>
+                      Cart Items ({cart.length} {cart.length === 1 ? 'item' : 'items'}) ·{' '}
+                      <span className="font-mono text-emerald-800">
+                        {formatMoney(cartSummary.subtotal + cartSummary.taxTotal, cur)}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-slate-500 transition-transform duration-300 ${
+                        cartItemsExpanded ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  <div
+                    className={`grid transition-[grid-template-rows] duration-300 ease-out ${
+                      cartItemsExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="p-2.5 space-y-2.5">
+                        {cart.map((entry) => {
+                          const calc = calculateLineItem({
+                            mrp: entry.product.mrp,
+                            unitPrice: entry.product.price,
+                            qty: entry.qty,
+                            taxRate: entry.product.taxRate,
+                          });
+                          return (
+                            <div
+                              key={entry.product.id}
+                              className="p-2.5 rounded-xl border border-slate-200 bg-white shadow-2xs flex flex-wrap sm:flex-nowrap items-center gap-3"
+                            >
+                              <img
+                                src={entry.product.imageUrl}
+                                alt={entry.product.name}
+                                className="w-16 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
+                              />
+                              <div className="flex-1 min-w-0">
+                                <div className="font-semibold text-xs text-slate-900 leading-snug break-words">
+                                  {entry.product.name}
+                                </div>
+                                <div className="text-[11px] text-slate-500 mt-0.5">
+                                  {entry.product.category}
+                                </div>
+                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono">
+                                  <span className="text-slate-600">
+                                    {formatMoney(entry.product.price, cur)} × {entry.qty} {entry.product.unit}
+                                  </span>
+                                  <span className="font-bold text-emerald-800">
+                                    = {formatMoney(calc.lineTotal, cur)}
+                                  </span>
+                                </div>
+                                {entry.dimensionSummary && (
+                                  <div className="text-[10px] font-mono text-amber-800 mt-0.5">
+                                    {entry.dimensionSummary}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 ml-auto shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => updateCartQty(entry.product.id, -1)}
+                                  aria-label={`Remove one ${entry.product.name}`}
+                                  className="p-1.5 hover:bg-slate-200/70 rounded-l-lg cursor-pointer"
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <span className="px-2 font-mono text-xs font-bold">{entry.qty}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => updateCartQty(entry.product.id, 1)}
+                                  aria-label={`Add one ${entry.product.name}`}
+                                  className="p-1.5 hover:bg-slate-200/70 rounded-r-lg cursor-pointer"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <form id="store-checkout-form" onSubmit={handleCheckout} className="space-y-3 pt-2 border-t border-slate-200">
+                  <h3 className="font-heading font-bold text-sm text-slate-900">
+                    Delivery Details & GPS Drop-off
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      required
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Full Name"
+                      className="px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                    />
+                    <input
+                      required
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="Phone"
+                      className="px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <textarea
+                    required
+                    rows={2}
+                    value={deliveryAddress}
+                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                    placeholder="Full Delivery Address"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-600 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-emerald-700" />
+                      {deliveryLat.toFixed(4)}, {deliveryLng.toFixed(4)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleUseCurrentLocation}
+                      className="text-emerald-700 font-semibold hover:underline cursor-pointer"
+                    >
+                      Use Browser GPS
+                    </button>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-semibold text-slate-700 mb-1.5">Payment Mode</div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(['UPI', 'CARD', 'COD'] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setPaymentMethod(m)}
+                          className={`py-2 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                            paymentMethod === m
+                              ? 'bg-emerald-700 text-white border-emerald-700'
+                              : 'bg-white text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </form>
+              </>
             )}
           </div>
-        </div>
-      )}
+
+          {cart.length > 0 && (
+            <div className="border-t border-slate-200 p-4 sm:p-5 bg-slate-50 space-y-2 text-xs pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0">
+              <div className="flex justify-between">
+                <span>Taxable Subtotal</span>
+                <span className="font-mono">{formatMoney(cartSummary.subtotal, cur)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>{activeStore.taxLabel} Tax</span>
+                <span className="font-mono">{formatMoney(cartSummary.taxTotal, cur)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Express Delivery Fee</span>
+                <span className="font-mono">{formatMoney(cartSummary.deliveryFee, cur)}</span>
+              </div>
+              {cartSummary.savings > 0 && (
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>MRP Savings</span>
+                  <span className="font-mono">-{formatMoney(cartSummary.savings, cur)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-base font-extrabold text-slate-900 pt-2 border-t border-slate-200">
+                <span>Total Payable</span>
+                <span className="font-mono">{formatMoney(cartSummary.grandTotal, cur)}</span>
+              </div>
+              <button
+                type="submit"
+                form="store-checkout-form"
+                disabled={submitting}
+                className="w-full mt-2 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm shadow transition cursor-pointer"
+              >
+                {submitting ? 'Confirming & Dispatching...' : 'Place Order & Track Live GPS'}
+              </button>
+            </div>
+          )}
+        </aside>
+      </div>
 
       {/* Orders & Tracking Modal */}
       {ordersModalOpen && (
