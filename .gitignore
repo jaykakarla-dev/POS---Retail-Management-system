@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build outputs & portable release bundles
+dist/
+**/dist/
+builds/
+*.tsbuildinfo
+
+# Runtime SQLite databases & local uploaded media
+data/
+**/data/
+uploads/
+**/uploads/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# Environment & OS files
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+
+# Editor & logs
+*.log
+npm-debug.log*
+.vscode/settings.json

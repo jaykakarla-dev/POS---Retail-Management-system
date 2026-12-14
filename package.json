@@ -1,0 +1,27 @@
+{
+  "name": "aurelia-retail-os",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AureliaPOS — Universal Multi-Retail POS, ERP, Storefront, Customer App & Live GPS Delivery Platform",
+  "workspaces": [
+    "packages/shared",
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "npm --workspace=@aurelia/server run dev",
+    "dev:web": "npm --workspace=@aurelia/web run dev",
+    "generate:icons": "node scripts/generate-icons.mjs",
+    "build": "npm run generate:icons && npm --workspace=@aurelia/shared run build && npm --workspace=@aurelia/server run build && npm --workspace=@aurelia/web run build && node scripts/package-builds.mjs",
+    "typecheck": "npm --workspace=@aurelia/shared run typecheck && npm --workspace=@aurelia/server run typecheck && npm --workspace=@aurelia/web run typecheck",
+    "test": "npm --workspace=@aurelia/shared run test && npm --workspace=@aurelia/server run test && npm --workspace=@aurelia/web run test",
+    "start": "node apps/server/dist/index.js"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}
