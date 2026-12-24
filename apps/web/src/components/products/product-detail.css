@@ -67,3 +67,69 @@
 @media (max-height: 610px) {
   .product-dialog .product-actions {position:static}
 }
+
+.product-dialog .view-details {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 17px;
+  background: #e4f4e9;
+  color: #07543e;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 14px;
+  box-shadow: var(--raised);
+}
+.product-dialog .view-details:hover {background: #d4efde}
+.product-dialog.full-product {width:min(95vw,1240px)}
+.full-product > div {
+  max-width:none;
+  height:92dvh;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.full-product .product-layout {
+  flex:1;
+  min-height:0;
+  grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);
+  padding:0;
+  background:#f6f9f6;
+  gap:0;
+}
+.full-product .product-story,
+.full-product .purchase-panel {
+  grid-column:auto;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding:clamp(16px,2vw,28px);
+}
+.full-product .product-story {
+  background:linear-gradient(to bottom,#078059 var(--progress-y),#d9e8df var(--progress-y)) top right/5px 100% no-repeat;
+  scrollbar-width:none !important;
+}
+.full-product .product-story::-webkit-scrollbar {display:none}
+.full-product .product-story:focus-visible {outline-offset:-4px}
+.full-product .purchase-panel {
+  display:block;
+  background:white;
+  border-left:1px solid #dfe9e0;
+}
+.full-product .product-gallery .photo-tools + div {height:clamp(300px,45vh,525px)}
+.full-product .product-gallery button img { object-fit:contain; background:white }
+.full-product h3 {font:700 clamp(21px,1.7vw,27px)/1.17 var(--font-heading); color:#103b30}
+.product-about {margin-top:24px}
+.product-about p {margin:10px 0 20px;color:#40574f;line-height:1.65}
+.product-about .product-facts {background:white;padding:20px;font-size:14px}
+.product-about .product-facts > div {gap:12px}
+.product-about .product-facts > div + div {border-top:1px solid #ebf0ec;padding-top:10px}
+.product-identity p {font-weight:650;color:#05744e;margin-top:12px}
+.product-identity small {color:#51675f}
+.full-product .product-actions {position:sticky;bottom:0;background:white}
+@media(prefers-reduced-motion:no-preference) {
+  .product-dialog {transition:width .22s ease-out}
+  .full-product .product-layout {animation:product-enter .24s ease-out}
+  @keyframes product-enter { from {opacity:.65;transform:translateY(8px)} }
+}

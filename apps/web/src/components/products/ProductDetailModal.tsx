@@ -1,6 +1,7 @@
+import { useLocation, useNavigate } from 'react-router-dom';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import './product-detail.css';
-import { Minus, Package, Plus, ShoppingBag, Tag, X } from 'lucide-react';
+import { ArrowLeft, Maximize2, Minus, Package, Plus, ShoppingBag, Tag, X } from 'lucide-react';
 import type { Product, StoreProfile } from '@aurelia/shared';
 import { calculatePlywoodPricing } from '@aurelia/shared';
 import { Product3DViewer } from './Product3DViewer';
@@ -34,12 +35,84 @@ export const ProductDetailModal: React.FC<{
       ? calculatePlywoodPricing(product, qty)
       : null;
 
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [desktop, setDesktop] = useState(() => matchMedia('(min-width: 901px)').matches);
+  const showingDetails = location.state?.fullProduct === product.id;
+  const expanded = desktop && showingDetails;
+  const detailButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const media = matchMedia('(min-width: 901px)');
+    const resize = () => setDesktop(media.matches);
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, []);
+  useLayoutEffect(() => {
+    if (desktop) detailButton.current?.focus({ preventScroll: true });
+    dialog.current?.firstElementChild?.scrollTo(0, 0);
+  }, [expanded, desktop]);
+
+  function toggleDetails() {
+    if (showingDetails) navigate(-1);
+    else navigate(location.pathname + location.search + location.hash, {
+      state: { ...location.state, fullProduct: product.id },
+    });
+  }
+  function closeProduct() {
+    if (showingDetails) navigate(-1);
+    onClose();
+  }
+  const facts = (
+    <div className="product-facts rounded-2xl border border-slate-200 p-3.5 text-xs space-y-1.5">
+      <div className="font-bold text-slate-800 flex items-center gap-1.5">
+        <Package className="w-4 h-4 text-emerald-700" />
+        Product Specifications
+      </div>
+      <div className="flex justify-between">
+        <span className="text-slate-500">Barcode:</span>
+        <span className="font-mono font-semibold">{product.barcode}</span>
+      </div>
+      <div className="flex justify-between">
+        <span className="text-slate-500">Availability:</span>
+        <span className="font-semibold text-emerald-700">
+          {product.stockQty > 0
+            ? `${product.stockQty} ${product.unit} in stock`
+            : 'Out of Stock'}
+        </span>
+      </div>
+      {plyInfo && (
+        <div className="pt-1 text-amber-900 font-mono font-semibold">
+          {plyInfo.summary} · {cur}
+          {plyInfo.unitPricePerSqft}/sq.ft
+        </div>
+      )}
+      {(product.batchNo || product.expiryDate) && (
+        <div className="flex justify-between font-mono">
+          <span className="text-slate-500">Batch / Exp:</span>
+          <span>
+            {[product.batchNo,product.expiryDate].filter(Boolean).join(' · ')}
+          </span>
+        </div>
+      )}
+      {product.specs &&
+        Object.entries(product.specs).map(([k, v]) => (
+          <div key={k} className="flex justify-between">
+            <span className="text-slate-500">{k}:</span>
+            <span className="font-semibold">{v}</span>
+          </div>
+        ))}
+    </div>
+  );
   return (
     <dialog
       ref={dialog}
-      className="product-dialog"
-      onCancel={onClose}
-      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      className={expanded ? 'product-dialog full-product' : 'product-dialog'}
+      onCancel={event => {
+        event.preventDefault();
+        if (expanded) toggleDetails();
+        else closeProduct();
+      }}
+      onClick={event => { if (event.target === event.currentTarget) closeProduct(); }}
       aria-label={`Product Gallery — ${product.name}`}
     >
       <div className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92dvh] overflow-y-auto overscroll-contain custom-scrollbar">
@@ -52,9 +125,15 @@ export const ProductDetailModal: React.FC<{
               {product.name}
             </h2>
           </div>
+          {desktop && (
+            <button type="button" className="view-details" ref={detailButton}
+              aria-expanded={expanded} onClick={toggleDetails}>
+              {expanded ? <><ArrowLeft size={17}/> Quick view</> : <><Maximize2 size={17}/> View details</>}
+            </button>
+          )}
           <button
             type="button"
-            onClick={onClose}
+            onClick={closeProduct}
             aria-label="Close product detail"
             className="p-2 rounded-xl shrink-0 bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
           >
@@ -62,14 +141,21 @@ export const ProductDetailModal: React.FC<{
           </button>
         </div>
 
-        <div className="grid md:grid-cols-12 gap-4 sm:gap-6 p-4 sm:p-6">
+        <div className="product-layout grid md:grid-cols-12 gap-4 sm:gap-6 p-4 sm:p-6">
           {/* Left: Interactive 3D & 4-Side Inspection */}
-          <div className="md:col-span-7 min-w-0">
+          <div className="product-story md:col-span-7 min-w-0" tabIndex={expanded ? 0 : undefined}>
             <Product3DViewer product={product} />
+            {expanded && (
+              <section className="product-about">
+                <h3>About this product</h3>
+                {product.description && <p>{product.description}</p>}
+                {facts}
+              </section>
+            )}
           </div>
 
           {/* Right: Specs, Pricing, Add to Cart */}
-          <div className="md:col-span-5 min-w-0 flex flex-col justify-between space-y-4">
+          <div className="purchase-panel md:col-span-5 min-w-0 flex flex-col justify-between space-y-4">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
@@ -83,7 +169,13 @@ export const ProductDetailModal: React.FC<{
                 )}
               </div>
 
-              <p className="text-sm text-slate-600 leading-relaxed">{product.description}</p>
+              {expanded ? (
+                <div className="product-identity">
+                  <h3>{product.name}</h3>
+                  <p>{product.stockQty > 0 ? product.stockQty + ' ' + product.unit + ' in stock' : 'Out of stock'}</p>
+                  <small>{store.name} · {product.sku}</small>
+                </div>
+              ) : <p className="text-sm text-slate-600 leading-relaxed">{product.description}</p>}
 
               <div className="product-price rounded-2xl bg-slate-50 border border-slate-200 p-4">
                 <div className="flex items-baseline gap-2.5">
@@ -101,53 +193,14 @@ export const ProductDetailModal: React.FC<{
                   </div>
                 )}
                 <div className="mt-2 pt-2 border-t border-slate-200 text-[11px] font-mono text-slate-600 flex justify-between">
-                  <span>HSN: {product.hsnCode || 'Standard'}</span>
+                  {product.hsnCode && <span>HSN: {product.hsnCode}</span>}
                   <span>
                     {store.taxLabel}: {product.taxRate}%
                   </span>
                 </div>
               </div>
 
-              {/* Vertical Specifications */}
-              <div className="rounded-2xl border border-slate-200 p-3.5 text-xs space-y-1.5">
-                <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                  <Package className="w-4 h-4 text-emerald-700" />
-                  Product Specifications
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Barcode:</span>
-                  <span className="font-mono font-semibold">{product.barcode}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Availability:</span>
-                  <span className="font-semibold text-emerald-700">
-                    {product.stockQty > 0
-                      ? `${product.stockQty} ${product.unit} in stock`
-                      : 'Out of Stock'}
-                  </span>
-                </div>
-                {plyInfo && (
-                  <div className="pt-1 text-amber-900 font-mono font-semibold">
-                    {plyInfo.summary} · {cur}
-                    {plyInfo.unitPricePerSqft}/sq.ft
-                  </div>
-                )}
-                {product.batchNo && (
-                  <div className="flex justify-between font-mono">
-                    <span className="text-slate-500">Batch / Exp:</span>
-                    <span>
-                      {product.batchNo} · {product.expiryDate}
-                    </span>
-                  </div>
-                )}
-                {product.specs &&
-                  Object.entries(product.specs).map(([k, v]) => (
-                    <div key={k} className="flex justify-between">
-                      <span className="text-slate-500">{k}:</span>
-                      <span className="font-semibold">{v}</span>
-                    </div>
-                  ))}
-              </div>
+              {!expanded && facts}
             </div>
 
             <div className="product-actions space-y-3 pt-3 border-t border-slate-200">
@@ -181,13 +234,13 @@ export const ProductDetailModal: React.FC<{
                 disabled={product.stockQty <= 0}
                 onClick={() => {
                   onAddToCart(product, qty);
-                  onClose();
+                  closeProduct();
                 }}
                 className="w-full py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white font-bold text-sm flex items-center justify-center gap-2 shadow cursor-pointer"
               >
                 <ShoppingBag className="w-4 h-4" />
                 {product.stockQty > 0
-                  ? <>Add {qty} {product.unit} · {formatMoney(product.price * qty, cur)}</>
+                  ? <>{expanded ? 'Add to cart · ' : 'Add '}{qty} {product.unit} · {formatMoney(product.price * qty, cur)}</>
                   : 'Out of stock'}
               </button>
             </div>
