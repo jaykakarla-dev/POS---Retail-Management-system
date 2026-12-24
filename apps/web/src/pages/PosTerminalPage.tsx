@@ -1,3 +1,4 @@
+import { catalogueFilters } from '../lib/catalogue';
 import './register.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -154,15 +155,7 @@ const Register: React.FC = () => {
       .catch(() => {});
   }, [activeStore]);
 
-  const categories = useMemo(
-    () => [
-      'All',
-      ...Array.from(
-        new Set([...storeCategories.map((c) => c.name), ...products.map((p) => p.category)])
-      ),
-    ],
-    [storeCategories, products]
-  );
+  const categories = useMemo(() => catalogueFilters(storeCategories, products), [storeCategories, products]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();

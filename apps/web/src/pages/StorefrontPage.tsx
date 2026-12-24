@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Wordmark, AppLinks } from '../components/WorkspaceShell';
 import { CategoryMenu } from '../components/CategoryMenu';
 import './storefront.css';
+import { catalogueFilters } from '../lib/catalogue';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -133,16 +134,10 @@ export const StorefrontPage: React.FC = () => {
     }
   );
 
-  const categories = useMemo(() => {
-    const cats = Array.from(
-      new Set([...storeCategories.map((c) => c.name), ...products.map((p) => p.category)])
-    );
-    return ['All', ...cats];
-  }, [storeCategories, products]);
+  const categories = useMemo(() => catalogueFilters(storeCategories, products), [storeCategories, products]);
 
   useEffect(() => {
     if (selectedCategory !== 'All' && categories.length > 1 && !categories.includes(selectedCategory)) {
-
       const next = new URLSearchParams(searchParams);
       next.delete('category');
       setSearchParams(next, { replace: true });
@@ -150,7 +145,6 @@ export const StorefrontPage: React.FC = () => {
   }, [activeStore?.id, categories, selectedCategory, searchParams, setSearchParams]);
 
   function handleSelectCategory(cat: string) {
-
     setSearch('');
     window.scrollTo(0,0);
     const next = new URLSearchParams(searchParams);
@@ -161,6 +155,19 @@ export const StorefrontPage: React.FC = () => {
     }
     setSearchParams(next, { replace: true });
   }
+
+  const filterStrip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = filterStrip.current;
+    const active = strip?.querySelector<HTMLButtonElement>('[aria-pressed=true]');
+    if (strip && active) {
+      const bounds = strip.getBoundingClientRect();
+      const item = active.getBoundingClientRect();
+      if (item.left < bounds.left || item.right > bounds.right) {
+        strip.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2;
+      }
+    }
+  }, [selectedCategory, categories]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -413,7 +420,7 @@ export const StorefrontPage: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => setOrderNotice(null)}
+              aria-label="Dismiss order message" onClick={() => setOrderNotice(null)}
               className="text-emerald-700 hover:text-emerald-950 cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -457,7 +464,7 @@ export const StorefrontPage: React.FC = () => {
             <option value="featured">Featured</option><option value="low">Price ↑</option><option value="high">Price ↓</option><option value="name">Name A–Z</option>
           </select>
         </div>
-        <div className="category-strip custom-scrollbar">
+        <div ref={filterStrip} className="category-strip custom-scrollbar">
           {categories.map(cat=><button key={cat} aria-pressed={selectedCategory===cat} onClick={()=>handleSelectCategory(cat)}>{cat}</button>)}
         </div>
         {/* Product Grid */}

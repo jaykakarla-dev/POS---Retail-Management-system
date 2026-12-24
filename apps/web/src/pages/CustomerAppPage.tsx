@@ -1,3 +1,4 @@
+import { catalogueFilters } from '../lib/catalogue';
 import './surfaces.css';
 import { useSearchParams } from 'react-router-dom';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
@@ -121,11 +122,7 @@ export const CustomerAppPage: React.FC = () => {
     }
   );
 
-  const browseCategories = useMemo(() => {
-    const names = new Set<string>(['All', ...storeCategories.map((c) => c.name)]);
-    for (const p of products) names.add(p.category);
-    return Array.from(names);
-  }, [storeCategories, products]);
+  const browseCategories = useMemo(() => catalogueFilters(storeCategories, products), [storeCategories, products]);
 
   const browseProducts = useMemo(
     () => products.filter(p => (browseCategory === 'All' || p.category === browseCategory) &&

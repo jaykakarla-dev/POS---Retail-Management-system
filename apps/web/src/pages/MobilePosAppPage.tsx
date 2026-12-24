@@ -1,3 +1,4 @@
+import { catalogueFilters } from '../lib/catalogue';
 import './register.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -128,11 +129,7 @@ const Handheld: React.FC = () => {
     setToast(msg);
   }
 
-  const categories = useMemo(() => {
-    const names = new Set<string>(['All', ...storeCategories.map((c) => c.name)]);
-    for (const p of products) names.add(p.category);
-    return Array.from(names);
-  }, [storeCategories, products]);
+  const categories = useMemo(() => catalogueFilters(storeCategories, products), [storeCategories, products]);
 
   const filteredProducts = useMemo(() => {
     const q = tab === 'catalog' ? search.trim().toLowerCase() : '';
