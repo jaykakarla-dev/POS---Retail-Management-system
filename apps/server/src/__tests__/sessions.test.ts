@@ -26,6 +26,31 @@ async function login(identifier: string, password = 'customer123') {
 }
 
 describe('Retail session boundaries', () => {
+  it('protects credentials and throttles repeated failures without blocking other logins', async () => {
+    const submit = (identifier: string, password: string) => fetch(api + 'auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier, password, expectedRole: 'CUSTOMER' }),
+    });
+    for (let i = 0; i < 8; i++) expect((await submit('unknown@example.org', 'wrong')).status).toBe(401);
+    const limited = await submit('UNKNOWN@example.org', 'wrong');
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
+    const wrongRole = await submit('POS-01', '1234');
+    expect(wrongRole.status).toBe(403);
+    expect(wrongRole.headers.get('cache-control')).toBe('no-store');
+    expect(await wrongRole.json()).not.toHaveProperty('token');
+    await login('POS-01', '1234');
+  });
+
+  it('rejects short passwords for new customer accounts', async () => {
+    const result = await fetch(api + 'auth/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Test User', email: 'example@example.org', phone: '1234567890', password: '1234' }),
+    });
+    expect(result.status).toBe(400);
+    expect(await result.json()).toMatchObject({ error: expect.stringContaining('password') });
+  });
+
   it('restricts history by account and store and invalidates a signed-out session', async () => {
     const headers = await login('ananya@aureliapos.io');
     const history = api + 'customer/history?storeId=';

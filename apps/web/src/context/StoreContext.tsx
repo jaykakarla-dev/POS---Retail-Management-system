@@ -8,6 +8,7 @@ interface StoreContextValue {
   products: Product[];
   categories: CategoryItem[];
   loading: boolean;
+  catalogueLoading: boolean;
   error: string | null;
   setActiveStoreId: (id: string) => void;
   refreshStores: (selectId?: string) => Promise<void>;
@@ -24,6 +25,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [catalogueLoading, setCatalogueLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,6 +38,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       selectedStore.current = id;
       productRequest.current++;
       categoryRequest.current++;
+      setCatalogueLoading(true);
       setProducts([]);
       setCategories([]);
       setError(null);
@@ -67,6 +70,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const refreshProducts = useCallback(async () => {
     if (!activeStore || activeStore.id !== selectedStore.current) return;
     const request = ++productRequest.current;
+    setCatalogueLoading(true);
     try {
       const { products: list } = await api.getProducts({ storeId: activeStore.id });
       if (request !== productRequest.current) return;
@@ -74,6 +78,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setError(null);
     } catch (err) {
       if (request === productRequest.current) setError(err instanceof Error ? err.message : 'Failed to load products');
+    } finally {
+      if (request === productRequest.current) setCatalogueLoading(false);
     }
   }, [activeStore]);
 
@@ -109,6 +115,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         products,
         categories,
         loading,
+        catalogueLoading,
         error,
         setActiveStoreId,
         refreshStores,

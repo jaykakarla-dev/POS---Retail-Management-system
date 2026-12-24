@@ -1,0 +1,89 @@
+.shop .shop-location.store-picker {
+  padding: 0;
+  outline: none;
+  background: transparent;
+  cursor: default;
+}
+.store-picker:has(.store-popover) { z-index: 12; }
+.store-picker .store-trigger,
+.store-picker .store-option,
+.store-picker .store-picker-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  border-radius: 12px;
+  min-height: 44px;
+  padding: 6px 10px;
+}
+.store-picker svg { flex-shrink: 0; }
+.store-picker .store-trigger {
+  background: #f2f7f4;
+  box-shadow: var(--raised);
+  border: 1px solid #d8e5dd;
+}
+.store-picker .store-trigger[aria-expanded=true],
+.store-picker .store-option[aria-pressed=true] {
+  color: #064933;
+  background: #dff1e7;
+  box-shadow: var(--pressed);
+}
+.store-trigger[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.store-popover {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  width: min(390px, 91vw);
+  max-height: calc(100dvh - var(--shop-header-height) - 108px - env(safe-area-inset-bottom));
+  padding: 0 12px 12px;
+  border: 1px solid #dce8e0;
+  border-radius: 20px;
+  background: #f2f7f4;
+  box-shadow: 0 18px 44px #092c2636, 0 3px 8px #092c261c;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scroll-padding: 56px 6px 10px;
+}
+.store-picker .store-picker-title {
+  position: sticky;
+  top: 0;
+  justify-content: space-between;
+  background: #f2f7f4;
+  font: 650 17px var(--font-heading);
+  padding: 4px 0 4px 6px;
+  z-index: 1;
+}
+.store-picker-title button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.store-picker .store-option {
+  padding: 11px 13px;
+  box-shadow: var(--raised);
+  background: #f7faf8;
+  border: 1px solid #e1ebe4;
+  scroll-margin: 0;
+}
+.store-picker .store-option + .store-option { margin-top: 9px; }
+.store-picker .store-option :is(small,strong) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.store-picker .store-option strong { font-size: 14px; }
+.store-picker .store-option small { color: #405e52; font-size: 12px; margin-top: 2px; }
+.store-picker button:hover { background: #e3f1ea; }
+.store-picker button:focus-visible { outline-offset: -2px; }
+@media (max-width: 900px) {
+  .store-picker .store-trigger { gap: 5px; padding: 3px 6px; }
+}
+@media (max-height: 480px) {
+  .store-popover { max-height: calc(100dvh - var(--shop-header-height) - 76px - env(safe-area-inset-bottom)); }
+  .store-picker .store-picker-title { position: static; }
+  .store-picker .store-popover { scroll-padding: 6px; }
+}

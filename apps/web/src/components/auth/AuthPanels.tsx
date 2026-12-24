@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './auth.css';
 import { useLocation } from 'react-router-dom';
-import { KeyRound, LogIn, ShieldCheck, UserPlus, X } from 'lucide-react';
+import { KeyRound, LoaderCircle, LogIn, ShieldCheck, UserPlus, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { BrandMark } from '../brand/AureliaBrand';
 
@@ -54,20 +54,27 @@ export const CustomerAuthModal: React.FC<{
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const pending = useRef<AbortController | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const panel = dialog.current!;
     panel.showModal();
-    return () => panel.close();
+    return () => {
+      pending.current?.abort();
+      panel.close();
+    };
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setError(null);
     setBusy(true);
+    pending.current = new AbortController();
+    const { signal } = pending.current;
     try {
       if (mode === 'login') {
-        await loginRole('customer', identifier, password, 'CUSTOMER');
+        await loginRole('customer', identifier, password, 'CUSTOMER', signal);
       } else {
         await registerCustomer({
           name,
@@ -76,14 +83,16 @@ export const CustomerAuthModal: React.FC<{
           password,
           storeId,
           address,
-        });
+        }, signal);
       }
+      if (signal.aborted) return;
       onSuccess?.();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed');
+      if (signal.aborted) return;
+      setError(err instanceof TypeError ? 'Unable to connect. Check your connection and try again.' : err instanceof Error ? err.message : 'Authentication failed');
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
 
@@ -118,6 +127,7 @@ export const CustomerAuthModal: React.FC<{
         <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-bold">
           <button
             type="button"
+            disabled={busy}
             onClick={() => {
               setMode('login');
               setError(null);
@@ -130,6 +140,7 @@ export const CustomerAuthModal: React.FC<{
           </button>
           <button
             type="button"
+            disabled={busy}
             onClick={() => {
               if (mode === 'register') return;
               setMode('register');
@@ -157,12 +168,12 @@ export const CustomerAuthModal: React.FC<{
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+        <form aria-busy={busy} onInput={() => setError(null)} onSubmit={handleSubmit} className="space-y-3 text-xs">
           {mode === 'register' && (
             <>
               <label className="block space-y-1">
                 <span>Full name</span>
-                <input
+                <input readOnly={busy}
                   autoComplete="name" minLength={2} maxLength={100}
                   required
                   value={name}
@@ -173,7 +184,7 @@ export const CustomerAuthModal: React.FC<{
               </label>
               <label className="block space-y-1">
                 <span>Mobile phone</span>
-                <input
+                <input readOnly={busy}
                   autoComplete="tel" type="tel" minLength={5} maxLength={30}
                   required
                   value={phone}
@@ -187,8 +198,8 @@ export const CustomerAuthModal: React.FC<{
 
           <label className="block space-y-1">
             <span>{mode === 'login' ? 'Email or phone' : 'Email address'}</span>
-            <input
-              autoComplete="username" type={mode === 'login' ? 'text' : 'email'}
+            <input readOnly={busy}
+              autoComplete="username" minLength={2} maxLength={254} type={mode === 'login' ? 'text' : 'email'}
               required
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
@@ -198,9 +209,9 @@ export const CustomerAuthModal: React.FC<{
           </label>
 
           <label className="block space-y-1">
-            <span>Password</span>
-            <input
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 4 : 1}
+            <span>Password{mode === 'register' && ' (8 characters minimum)'}</span>
+            <input readOnly={busy}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 8 : 1} maxLength={100}
               required
               type="password"
               value={password}
@@ -213,8 +224,8 @@ export const CustomerAuthModal: React.FC<{
           {mode === 'register' && (
             <label className="block space-y-1">
               <span>Delivery address (optional)</span>
-              <input
-                autoComplete="street-address"
+              <input readOnly={busy}
+                autoComplete="street-address" maxLength={500}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Default Delivery Address (optional)"
@@ -228,8 +239,8 @@ export const CustomerAuthModal: React.FC<{
             disabled={busy}
             className="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
           >
-            {mode === 'login' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
-            {busy ? 'Please wait...' : mode === 'login' ? 'Sign In to Storefront' : 'Create Account'}
+            {busy ? <LoaderCircle aria-hidden="true" className="w-4 h-4 motion-safe:animate-spin" /> : mode === 'login' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+            <span aria-live="polite">{busy ? (mode === 'login' ? 'Signing in…' : 'Creating account…') : mode === 'login' ? 'Sign In to Storefront' : 'Create Account'}</span>
           </button>
         </form>
 
@@ -238,7 +249,9 @@ export const CustomerAuthModal: React.FC<{
             <span>Demo account · Ananya Sharma</span>
             <button
               type="button"
+              disabled={busy}
               onClick={() => {
+                setError(null);
                 setIdentifier('ananya@aureliapos.io');
                 setPassword('customer123');
               }}
@@ -264,12 +277,13 @@ export const PosLoginGate: React.FC<{ title?: string }> = ({ title }) => {
 
   async function submitLogin(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setError(null);
     setBusy(true);
     try {
       await loginRole('pos', staffCode, pin, 'POS_CASHIER');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'POS authentication failed');
+      setError(err instanceof TypeError ? 'Unable to connect. Check your connection and try again.' : err instanceof Error ? err.message : 'POS authentication failed');
     } finally {
       setBusy(false);
     }
@@ -290,12 +304,12 @@ export const PosLoginGate: React.FC<{ title?: string }> = ({ title }) => {
           </div>
         )}
 
-        <form onSubmit={submitLogin} className="space-y-3 text-xs">
+        <form aria-busy={busy} onInput={() => setError(null)} onSubmit={submitLogin} className="space-y-3 text-xs">
           <label className="block space-y-1">
             <span className="font-bold text-slate-700">Staff ID or Email</span>
-            <input
+            <input readOnly={busy}
               required
-              autoComplete="username"
+              autoComplete="username" minLength={2} maxLength={254}
               value={staffCode}
               onChange={(e) => setStaffCode(e.target.value)}
               placeholder="POS-01 or kavya@freshmart.io"
@@ -304,10 +318,10 @@ export const PosLoginGate: React.FC<{ title?: string }> = ({ title }) => {
           </label>
           <label className="block space-y-1">
             <span className="font-bold text-slate-700">Register PIN / Password</span>
-            <input
+            <input readOnly={busy}
               required
               type="password"
-              autoComplete="current-password"
+              autoComplete="current-password" maxLength={100}
               value={pin}
               onChange={(e) => setPin(e.target.value)}
               placeholder="4-digit PIN"
@@ -320,8 +334,8 @@ export const PosLoginGate: React.FC<{ title?: string }> = ({ title }) => {
             disabled={busy}
             className="w-full py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm flex items-center justify-center gap-2 shadow cursor-pointer"
           >
-            <KeyRound className="w-4 h-4" />
-            {busy ? 'Verifying Staff PIN...' : pathname === '/erp' ? 'Open back office' : pathname === '/mobile-pos' ? 'Open mobile POS' : 'Unlock POS Terminal'}
+            {busy ? <LoaderCircle aria-hidden="true" className="w-4 h-4 motion-safe:animate-spin" /> : <KeyRound className="w-4 h-4" />}
+            <span aria-live="polite">{busy ? 'Verifying staff PIN…' : pathname === '/erp' ? 'Open back office' : pathname === '/mobile-pos' ? 'Open mobile POS' : 'Unlock POS Terminal'}</span>
           </button>
         </form>
 
@@ -333,6 +347,7 @@ export const PosLoginGate: React.FC<{ title?: string }> = ({ title }) => {
           <div className="auth-demo grid grid-cols-2 gap-2 text-xs">
             <button
               type="button"
+              disabled={busy}
               onClick={() => {
                 setError(null);
                 setStaffCode('POS-01');
@@ -346,6 +361,7 @@ export const PosLoginGate: React.FC<{ title?: string }> = ({ title }) => {
             </button>
             <button
               type="button"
+              disabled={busy}
               onClick={() => {
                 setError(null);
                 setStaffCode('MGR-01');

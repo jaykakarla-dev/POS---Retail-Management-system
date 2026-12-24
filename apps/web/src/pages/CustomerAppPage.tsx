@@ -1,15 +1,17 @@
+import { BasketSummary } from '../components/BasketSummary';
+import { useStoreCart } from '../lib/useStoreCart';
 import { FloatingCart } from '../components/FloatingCart';
 import { catalogueFilters } from '../lib/catalogue';
 import './surfaces.css';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   CheckCircle2,
   Grid,
   Home,
   Images,
-  LogIn,
-  LogOut,
+  ArrowLeft,
+  ArrowRight,
   MapPin,
   Minus,
   Navigation,
@@ -45,13 +47,32 @@ export const CustomerAppPage: React.FC = () => {
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const feedRequest = useRef(0);
-  const [tab, setTab] = useState<AppTab>('home');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const selected = location.hash.slice(1);
+  const tab: AppTab = selected === 'browse' || selected === 'cart' || selected === 'track' || selected === 'wallet'
+    ? selected : 'home';
+  function setTab(next: AppTab) {
+    if (next === tab) return;
+    navigate(location.pathname + location.search + (next === 'home' ? '' : '#' + next), {
+      replace: tab === 'cart',
+      state: { customerTab: true },
+    });
+  }
   const [browseCategory, setBrowseCategory] = useState('All');
-  const [cart, setCart] = useState<Array<{ product: Product; qty: number }>>([]);
+  const [cart, setCart] = useStoreCart(activeStore?.id, customerSession?.user.id, products);
   const [orders, setOrders] = useState<Order[]>([]);
   const [deliveries, setDeliveries] = useState<DeliveryAssignment[]>([]);
   const [activeDelivery, setActiveDelivery] = useState<DeliveryAssignment | null>(null);
   const [printOrder, setPrintOrder] = useState<Order | null>(null);
+  const [confirmedAdd, setConfirmedAdd] = useState<{ product: Product; qty: number } | null>(null);
+  useEffect(() => {
+    if (!confirmedAdd || !customerSession || !products.length) return;
+    const current = products.find(product => product.id === confirmedAdd.product.id);
+    if (current && current.stockQty > 0) applyAddItem(current, confirmedAdd.qty);
+    setConfirmedAdd(null);
+  }, [confirmedAdd, customerSession, products]);
+
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authPrompt, setAuthPrompt] = useState<string | null>(null);
@@ -78,7 +99,6 @@ export const CustomerAppPage: React.FC = () => {
     setAddress(customerSession?.user.email === 'ananya@aureliapos.io'
       ? '14 HAL 3rd Stage, Domlur, Bengaluru' : '');
     if (!customerSession) {
-      setCart([]);
       setPendingAdd(null);
       setPrintOrder(null);
     }
@@ -241,7 +261,6 @@ export const CustomerAppPage: React.FC = () => {
                   setBrowseCategory('All');
                   setQuery('');
                   setPendingAdd(null);
-                  setCart([]);
                 }}
                 aria-label="Customer App Store" disabled={placing}
                 className="bg-transparent font-heading font-bold text-sm text-white focus:outline-none truncate max-w-[170px]"
@@ -260,14 +279,13 @@ export const CustomerAppPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setCart([]);
                   setAddress('');
                   logoutRole('customer');
                 }}
                 title="Sign Out"
                 className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-semibold hover:bg-white/25 cursor-pointer"
               >
-                <LogOut className="w-3 h-3" />
+                <ArrowRight className="w-3 h-3" />
                 Logout
               </button>
             ) : (
@@ -276,7 +294,7 @@ export const CustomerAppPage: React.FC = () => {
                 onClick={() => setAuthModalOpen(true)}
                 className="inline-flex items-center gap-1 rounded-full bg-white text-emerald-950 px-2.5 py-1 text-[10px] font-bold cursor-pointer"
               >
-                <LogIn className="w-3 h-3" />
+                <ArrowLeft className="w-3 h-3" />
                 Login
               </button>
             )}
@@ -457,7 +475,11 @@ export const CustomerAppPage: React.FC = () => {
 
           {tab === 'cart' && (
             <div className="space-y-4">
-              <h2 className="font-heading font-bold text-base">Your cart</h2>
+              <div className="flex items-center justify-between">
+                <h2 className="font-heading font-bold text-base">Your cart ({cartSummary.count})</h2>
+                <button className="min-h-11 font-semibold text-sm text-emerald-800"
+                  onClick={() => location.state?.customerTab ? navigate(-1) : setTab('browse')}>Back to shop</button>
+              </div>
               {cart.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
                   <ShoppingBag className="w-8 h-8 mx-auto mb-2 opacity-60" />
@@ -467,9 +489,10 @@ export const CustomerAppPage: React.FC = () => {
                 <>
                   <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
                     {cart.map((c) => (
-                      <div key={c.product.id} className="p-3 flex items-center justify-between gap-2 text-xs">
-                        <div className="min-w-0">
-                          <div className="font-semibold truncate">{c.product.name}</div>
+                      <div key={c.product.id} className="p-3 flex items-center justify-between flex-wrap gap-2 text-xs">
+                        <img src={c.product.imageUrl} alt="" className="w-11 h-11 rounded-lg object-contain" />
+                        <div className="min-w-[90px] flex-1">
+                          <div className="font-semibold break-words">{c.product.name}</div>
                           <div className="font-mono text-slate-500">
                             {formatMoney(c.product.price, cur)} × {c.qty}
                           </div>
@@ -638,13 +661,12 @@ export const CustomerAppPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          setCart([]);
                           setAddress('');
                           logoutRole('customer');
                         }}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/20 text-red-200 text-[11px] font-bold cursor-pointer"
                       >
-                        <LogOut className="w-3 h-3" />
+                        <ArrowRight className="w-3 h-3" />
                         Sign Out
                       </button>
                     ) : (
@@ -653,7 +675,7 @@ export const CustomerAppPage: React.FC = () => {
                         onClick={() => setAuthModalOpen(true)}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
                       >
-                        <LogIn className="w-3 h-3" />
+                        <ArrowLeft className="w-3 h-3" />
                         Sign In / Register
                       </button>
                     )}
@@ -693,6 +715,9 @@ export const CustomerAppPage: React.FC = () => {
           )}
         </div>
 
+        {tab !== 'cart' && !showSplash && !printOrder && (
+          <BasketSummary cart={cart} currency={cur} customerApp onOpen={() => setTab('cart')} />
+        )}
         {/* Bottom app navigation (48px+ touch targets) */}
         <nav
           aria-label="Customer App Tabs"
@@ -724,7 +749,7 @@ export const CustomerAppPage: React.FC = () => {
       <FloatingCart
         count={tab === 'cart' || printOrder || showSplash ? 0 : cartSummary.count}
         onOpen={() => setTab('cart')}
-        bottomOffset={82}
+        bottomOffset={158}
       />
 
       {printOrder && (
@@ -752,10 +777,7 @@ export const CustomerAppPage: React.FC = () => {
           storeId={activeStore.id}
           promptMessage={authPrompt}
           onSuccess={() => {
-            if (pendingAdd) {
-              applyAddItem(pendingAdd.product, pendingAdd.qty);
-              setPendingAdd(null);
-            }
+            setConfirmedAdd(pendingAdd);
             setAuthPrompt(null);
           }}
           onClose={() => {

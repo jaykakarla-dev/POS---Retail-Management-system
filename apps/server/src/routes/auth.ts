@@ -13,7 +13,7 @@ export function hashPassword(password: string): string {
 
 export function verifyPassword(password: string, storedHash: string): boolean {
   const [salt, key] = storedHash.split(':');
-  if (!salt || !key) return false;
+  if (!salt || !key || !/^[a-f0-9]{128}$/i.test(key)) return false;
   const derived = crypto.scryptSync(password, salt, 64).toString('hex');
   return crypto.timingSafeEqual(Buffer.from(key, 'hex'), Buffer.from(derived, 'hex'));
 }
@@ -83,13 +83,13 @@ export function createAuthRouter(db: DatabaseSync): Router {
       name: z.string().trim().min(2).max(100),
       email: z.string().trim().email().max(254),
       phone: z.string().trim().min(5).max(30).regex(/^[+\d() .-]+$/).refine(phone => phone.replace(/\D/g, '').length >= 5),
-      password: z.string().min(4).max(100),
+      password: z.string().min(8).max(100),
       storeId: z.string().optional(),
       address: z.string().max(500).optional().default(''),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid registration data', details: parsed.error.flatten() });
+      res.status(400).json({ error: parsed.error.issues[0]?.path[0] === 'password' ? 'Choose a password with 8 to 100 characters.' : 'Check your name, email and phone number.', details: parsed.error.flatten() });
       return;
     }
 
@@ -129,6 +129,8 @@ export function createAuthRouter(db: DatabaseSync): Router {
     res.status(201).json(result);
   });
 
+  // Bound failed attempts and memory for this single-process demo.
+  const failures = new Map<string, { count: number; until: number }>();
   router.post('/auth/login', (req, res) => {
     const schema = z.object({
       identifier: z.string().trim().min(2).max(254), // email, phone, or staffCode
@@ -142,6 +144,16 @@ export function createAuthRouter(db: DatabaseSync): Router {
     }
 
     const ident = parsed.data.identifier.trim().toLowerCase();
+    const key = JSON.stringify([req.ip, ident]);
+    const now = Date.now();
+    const previous = failures.get(key);
+    if (previous && previous.until <= now) failures.delete(key);
+    const attempts = failures.get(key);
+    if (attempts && attempts.count >= 8) {
+      const wait = Math.ceil((attempts.until - now) / 1000);
+      res.set('Retry-After', String(wait)).status(429).json({ error: 'Too many attempts. Try again in ' + wait + ' seconds.' });
+      return;
+    }
     const row = db
       .prepare(`
         SELECT * FROM users
@@ -150,10 +162,13 @@ export function createAuthRouter(db: DatabaseSync): Router {
       .get(ident, ident, ident) as Record<string, unknown> | undefined;
 
     if (!row || !verifyPassword(parsed.data.password, String(row.password_hash))) {
-      res.status(401).json({ error: 'Invalid credentials or PIN' });
+      if (!attempts && failures.size >= 2000) failures.delete(failures.keys().next().value!);
+      failures.set(key, { count: (attempts?.count ?? 0) + 1, until: attempts?.until ?? now + 60_000 });
+      res.status(401).json({ error: 'Check your sign-in details and try again.' });
       return;
     }
 
+    failures.delete(key);
     const role = String(row.role) as UserRole;
     if (parsed.data.expectedRole) {
       const allowedPosRoles =
@@ -161,7 +176,7 @@ export function createAuthRouter(db: DatabaseSync): Router {
         (role === 'POS_CASHIER' || role === 'STORE_MANAGER');
       if (!allowedPosRoles && role !== parsed.data.expectedRole) {
         res.status(403).json({
-          error: `This account (${role}) cannot sign into ${parsed.data.expectedRole} portal`,
+          error: 'This account belongs to a different portal. Choose the right sign-in page.',
         });
         return;
       }

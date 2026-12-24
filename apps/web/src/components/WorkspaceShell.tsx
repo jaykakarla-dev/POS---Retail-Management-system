@@ -12,6 +12,8 @@ import {
   PackageCheck,
   Receipt,
   ScanLine,
+  Search,
+  ArrowRight,
   Smartphone,
   Store,
   X,
@@ -19,7 +21,10 @@ import {
 import { BrandMark } from './brand/AureliaBrand';
 import { useStore } from '../context/StoreContext';
 import { activeFilter, catalogueFilters } from '../lib/catalogue';
+import type { Product } from '@aurelia/shared';
+import { formatMoney } from './print/ThermalReceipt';
 import './navigation.css';
+import './store-menu.css';
 
 const pages = [
   { to: '/', label: 'Storefront', desc: 'Browse & shop', icon: Store },
@@ -43,13 +48,29 @@ export function Wordmark() {
   );
 }
 
-export function MobileNavigation({storefront=false}:{storefront?:boolean}) {
+interface NavigationProps {
+  storefront?: boolean;
+  inspect?: (product: Product) => void;
+  onSearch?: (query: string) => void;
+}
+
+export function MobileNavigation({ storefront = false, inspect, onSearch }: NavigationProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const panel = useRef<HTMLDialogElement>(null);
   const { categories, products, activeStore } = useStore();
   const visible = location.hash === '#menu' || (!storefront && location.hash === '#categories');
   const [browse, setBrowse] = useState(false);
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const matches =
+    storefront && visible && query
+      ? products.filter((product) =>
+          [product.name, product.category, product.sku, product.description].some((value) =>
+            value.toLowerCase().includes(query)
+          )
+        )
+      : [];
   const names = catalogueFilters(categories, products).slice(1);
   const selected = activeFilter(location.pathname, location.search);
 
@@ -60,6 +81,7 @@ export function MobileNavigation({storefront=false}:{storefront?:boolean}) {
 
   useEffect(() => {
     if (!visible) return;
+    setSearch('');
     setBrowse(location.hash === '#categories');
     const dialog = panel.current!;
     dialog.showModal();
@@ -72,19 +94,21 @@ export function MobileNavigation({storefront=false}:{storefront?:boolean}) {
 
   return (
     <>
-      {!storefront && <button
-        className="mobile-nav-toggle"
-        aria-haspopup="dialog"
-        aria-expanded={visible}
-        onClick={() => {
-          setBrowse(false);
-          navigate(location.pathname + location.search + '#menu', { state: { mobileMenu: true } });
-        }}
-      >
-        <Menu size={19} /> Menu
-      </button>}
+      {!storefront && (
+        <button
+          className="mobile-nav-toggle"
+          aria-haspopup="dialog"
+          aria-expanded={visible}
+          onClick={() => {
+            setBrowse(false);
+            navigate(location.pathname + location.search + '#menu', { state: { mobileMenu: true } });
+          }}
+        >
+          <Menu size={19} /> Menu
+        </button>
+      )}
       <dialog
-        className="mobile-nav"
+        className={storefront ? 'mobile-nav store-menu' : 'mobile-nav'}
         ref={panel}
         aria-label={browse ? 'Product categories' : 'Main navigation'}
         onCancel={(e) => {
@@ -108,57 +132,146 @@ export function MobileNavigation({storefront=false}:{storefront?:boolean}) {
               <X size={21} />
             </button>
           </header>
-          <div className="mobile-nav-body" key={String(browse)}>
-            <p>{activeStore?.name}</p>
-            {browse ? (
-              <>
-                <Link
-                  state={{ browseStore: true }}
-                  aria-current={selected === 'All' ? 'page' : undefined}
-                  replace
-                  to="/"
+          {storefront && visible && (
+            <form
+              role="search"
+              className="store-menu-search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                onSearch?.(search.trim());
+              }}
+            >
+              <label className="find-products">
+                <Search size={19} aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label="Search store products"
+                  enterKeyHint="search"
+                  placeholder="Search products, categories or SKU"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'ArrowDown' && matches.length) {
+                      event.preventDefault();
+                      panel.current?.querySelector<HTMLButtonElement>('.menu-product')?.focus();
+                    }
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      dismiss();
+                    }
+                  }}
+                />
+              </label>
+              <button type="submit" aria-label="Show search results">
+                <ArrowRight size={20} />
+              </button>
+            </form>
+          )}
+          {storefront && query ? (
+            <div className="menu-results">
+              <div className="menu-results-head">
+                <p role="status">
+                  {matches.length} {matches.length === 1 ? 'product' : 'products'}
+                </p>
+                {matches.length > 0 && (
+                  <button className="menu-results-all" onClick={() => onSearch?.(search.trim())}>
+                    View all <ArrowRight size={15} />
+                  </button>
+                )}
+              </div>
+              {matches.slice(0, 8).map((product) => (
+                <button
+                  key={product.id}
+                  type="button"
+                  className="menu-product"
+                  onClick={() => {
+                    panel.current?.close();
+                    dismiss();
+                    inspect?.(product);
+                  }}
                 >
-                  <LayoutGrid size={20} />
-                  All products
+                  <img src={product.imageUrl} width="48" height="48" alt="" />
+                  <span>
+                    {product.name}
+                    <small>{product.category}</small>
+                  </span>
+                  <strong>{formatMoney(product.price, activeStore?.currencySymbol || '₹')}</strong>
                   <ChevronRight size={16} />
-                </Link>
-                {names.map((name) => {
-                  const item = products.find((p) => p.category === name);
-                  return (
-                    <Link
-                      aria-current={selected === name ? 'page' : undefined}
-                      key={name}
-                      state={{ browseStore: true }}
-                      replace
-                      to={'/?category=' + encodeURIComponent(name)}
-                    >
-                      {item ? <img src={item.imageUrl} alt="" /> : <Store size={20} />}
-                      {name}
-                      <ChevronRight size={16} />
-                    </Link>
-                  );
-                })}
-              </>
-            ) : (
-              <>
-                <button className="mobile-browse" onClick={() => storefront ? navigate(location.pathname+location.search+'#categories', {replace:true,state:{mobileMenu:true}}) : setBrowse(true)}>
-                  <LayoutGrid size={20} />
-                  Browse categories
-                  <ChevronRight size={17} />
                 </button>
-                {pages.map(({ to, label, icon: Icon, desc }) => (
-                  <NavLink key={to} state={{ browseStore: true }} to={to} replace>
-                    <Icon size={20} />
-                    <span>
-                      {label}
-                      <small>{desc}</small>
-                    </span>
+              ))}
+              {!matches.length && (
+                <p className="menu-empty">
+                  No matches in {activeStore?.name}. Try another name, category or SKU.
+                </p>
+              )}
+              <button className="menu-clear" onClick={() => setSearch('')}>
+                <ArrowLeft size={16} />
+                Back to menu
+              </button>
+            </div>
+          ) : (
+            <div className="mobile-nav-body" key={String(browse)}>
+              <p>{activeStore?.name}</p>
+              {browse ? (
+                <>
+                  <Link
+                    state={{ browseStore: true }}
+                    aria-current={selected === 'All' ? 'page' : undefined}
+                    replace
+                    to="/"
+                  >
+                    <LayoutGrid size={20} />
+                    All products
                     <ChevronRight size={16} />
-                  </NavLink>
-                ))}
-              </>
-            )}
-          </div>
+                  </Link>
+                  {names.map((name) => {
+                    const item = products.find((p) => p.category === name);
+                    return (
+                      <Link
+                        aria-current={selected === name ? 'page' : undefined}
+                        key={name}
+                        state={{ browseStore: true }}
+                        replace
+                        to={'/?category=' + encodeURIComponent(name)}
+                      >
+                        {item ? <img src={item.imageUrl} alt="" /> : <Store size={20} />}
+                        {name}
+                        <ChevronRight size={16} />
+                      </Link>
+                    );
+                  })}
+                </>
+              ) : (
+                <>
+                  <button
+                    className="mobile-browse"
+                    onClick={() =>
+                      storefront
+                        ? navigate(location.pathname + location.search + '#categories', {
+                            replace: true,
+                            state: { mobileMenu: true },
+                          })
+                        : setBrowse(true)
+                    }
+                  >
+                    <LayoutGrid size={20} />
+                    Browse categories
+                    <ChevronRight size={17} />
+                  </button>
+                  {pages.map(({ to, label, icon: Icon, desc }) => (
+                    <NavLink key={to} state={{ browseStore: true }} to={to} replace>
+                      <Icon size={20} />
+                      <span>
+                        {label}
+                        <small>{desc}</small>
+                      </span>
+                      <ChevronRight size={16} />
+                    </NavLink>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
         </div>
       </dialog>
     </>

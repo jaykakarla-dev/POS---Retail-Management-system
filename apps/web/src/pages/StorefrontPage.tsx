@@ -1,3 +1,6 @@
+import { StorePicker } from '../components/StorePicker';
+import { BasketSummary } from '../components/BasketSummary';
+import { useStoreCart } from '../lib/useStoreCart';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Wordmark, MobileNavigation } from '../components/WorkspaceShell';
 import { CategoryMenu } from '../components/CategoryMenu';
@@ -10,15 +13,13 @@ import {
   House, LayoutGrid, ListFilter, Menu, CheckCircle2,
   ChevronDown,
   Images,
-  LogIn,
-  LogOut,
+  ArrowLeft,
   MapPin,
   Minus,
   Navigation,
   Package,
   Plus,
   Printer,
-  Search,
   ShoppingBag,
   ShoppingCart,
   ArrowRight, ChevronLeft, ChevronRight,
@@ -59,12 +60,13 @@ export const StorefrontPage: React.FC = () => {
     activeStore,
     products,
     categories: storeCategories,
+    catalogueLoading, error,
     setActiveStoreId,
     refreshProducts,
   } = useStore();
   const { customerSession, logoutRole } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [search, setSearch] = useState('');
+  const search = searchParams.get('q') || '';
   const selectedCategory = searchParams.get('category') || 'All';
   const location = useLocation();
   const navigate = useNavigate();
@@ -80,24 +82,41 @@ export const StorefrontPage: React.FC = () => {
     });
   }
   function showPage(list: boolean) {
-    setSearch('');
     navigate(list?'/?view=products':'/',{replace:categoriesOpen || menuOpen});
     window.scrollTo(0,0);
   }
   useEffect(() => {
     if (!location.hash && location.state?.browseStore) {
-      setSearch('');
       window.scrollTo(0,0);
     }
   }, [location]);
   const [slide,setSlide] = useState(0);
   const [sort,setSort] = useState('featured');
-  const [cart, setCart] = useState<CartEntry[]>([]);
-  const [cartOpen, setCartOpen] = useState(false);
+  const [cart, setCart] = useStoreCart(activeStore?.id, customerSession?.user.id, products);
+  const cartOpen = !!customerSession && location.hash === '#cart';
+  const ordersModalOpen = !!customerSession && location.hash === '#orders';
+  function setPanel(panel: 'cart' | 'orders', open: boolean) {
+    if (open) {
+      navigate(location.pathname + location.search + '#' + panel, { state: { shoppingPanel: true } });
+    } else if (location.hash === '#' + panel) {
+      if (location.state?.shoppingPanel) navigate(-1);
+      else navigate(location.pathname + location.search, { replace: true });
+    }
+  }
+  const setCartOpen = (open: boolean) => setPanel('cart', open);
+  const setOrdersModalOpen = (open: boolean) => setPanel('orders', open);
   const [cartItemsExpanded, setCartItemsExpanded] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authPrompt, setAuthPrompt] = useState<string | null>(null);
   const [pendingAdd, setPendingAdd] = useState<{ product: Product; qty: number } | null>(null);
+  const [confirmedAdd, setConfirmedAdd] = useState<{ product: Product; qty: number } | null>(null);
+  useEffect(() => {
+    if (!confirmedAdd || !customerSession || !products.length) return;
+    const current = products.find(product => product.id === confirmedAdd.product.id);
+    if (current && current.stockQty > 0) applyCartAddition(current, confirmedAdd.qty);
+    setConfirmedAdd(null);
+  }, [confirmedAdd, customerSession, products]);
+
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
 
   // Checkout state
@@ -111,8 +130,7 @@ export const StorefrontPage: React.FC = () => {
       ? '14 HAL 3rd Stage, Domlur, Bengaluru' : '');
     if (!customerSession) {
       clearShoppingState();
-      setOrdersModalOpen(false);
-      setCartOpen(false);
+      setConfirmedAdd(null);
       setPrintOrder(null);
     }
   }, [customerSession]);
@@ -130,7 +148,6 @@ export const StorefrontPage: React.FC = () => {
   const [requestOrders,setRequestOrders] = useState(false);
   const cartPanel = useRef<HTMLDialogElement>(null);
   const ordersPanel = useRef<HTMLDialogElement>(null);
-  const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [customerTrips, setCustomerTrips] = useState<DeliveryAssignment[]>([]);
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
   const [trackedDelivery, setTrackedDelivery] = useState<DeliveryAssignment | null>(null);
@@ -171,7 +188,6 @@ export const StorefrontPage: React.FC = () => {
   }, [activeStore?.id, categories, selectedCategory, searchParams, setSearchParams]);
 
   function handleSelectCategory(cat: string, list = true) {
-    setSearch('');
     window.scrollTo(0,0);
     const next = new URLSearchParams();
     if (list) next.set('view','products');
@@ -184,6 +200,21 @@ export const StorefrontPage: React.FC = () => {
   }
 
   const filterStrip = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  useEffect(() => {
+    const strip = filterStrip.current;
+    if (!strip) return;
+    const measure = () => setOverflow(strip.scrollWidth > strip.parentElement!.clientWidth + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(strip.parentElement!);
+    for (const child of strip.children) observer.observe(child);
+    measure();
+    return () => observer.disconnect();
+  }, [categories, activeStore]);
+  function scrollFilters(direction: number) {
+    const strip = filterStrip.current;
+    if (strip) strip.scrollBy({ left: direction * strip.clientWidth * .85 });
+  }
   useEffect(() => {
     const strip = filterStrip.current;
     const active = strip?.querySelector<HTMLButtonElement>('[aria-pressed=true]');
@@ -394,8 +425,8 @@ export const StorefrontPage: React.FC = () => {
   }, [ordersModalOpen,activeStore,customerSession]);
 
   if (!activeStore) {
-    return (
-      <div className="p-10 text-center text-slate-600">Loading retail storefront...</div>
+    return error ? null : (
+      <div className="catalogue-loading" role="status"><ShoppingBag /> Opening your store…</div>
     );
   }
 
@@ -406,7 +437,7 @@ export const StorefrontPage: React.FC = () => {
   const home = !listMode && !search && selectedCategory==='All';
   const activeTab = menuOpen ? 'Menu' : categoriesOpen ? 'Categories' : home ? 'Home' : 'Products';
   function clearShoppingState(){
-    setCart([]); setTrackedDelivery(null); setCustomerTrips([]); setSlide(0);
+    setTrackedDelivery(null); setCustomerTrips([]); setSlide(0);
     setRecentOrders([]); setOrderNotice(null); setCheckoutError(''); setPendingAdd(null);
     setDeliveryAddress(''); setDeliveryLat(12.9612); setDeliveryLng(77.6387);
   }
@@ -416,23 +447,18 @@ export const StorefrontPage: React.FC = () => {
       <header className="shop-header no-print">
         <div className="shop-width mainbar">
           <Wordmark/>
-          <label className="shop-location" title={activeStore.address}>
-            <MapPin size={19}/>
-            <span><strong>{activeStore.name}</strong><small>{activeStore.city} · {activeStore.address}</small></span>
-            <ChevronDown size={16}/>
-            <select aria-label="Select store location" value={activeStore.id} onChange={e=>{
-              setActiveStoreId(e.target.value); handleSelectCategory('All',false); clearShoppingState();
-            }}>
-              {stores.map(store=><option value={store.id} key={store.id}>{store.city} · {store.address} — {store.name}</option>)}
-            </select>
-          </label>
+          <StorePicker stores={stores} activeStore={activeStore} onSelect={id => {
+            if (id === activeStore.id) return;
+            setActiveStoreId(id);
+            handleSelectCategory('All', false);
+            clearShoppingState();
+          }} />
           <CategoryMenu key={activeStore.id} names={categories} selected={selectedCategory} choose={handleSelectCategory}
             inspect={setDetailProduct} open={categoriesOpen} onOpenChange={showCategories}/>
-          <label className="find-products"><Search size={19}/><input type="search" value={search} aria-label="Search store products" placeholder="Search products, categories or SKU" onChange={e=>{setSearch(e.target.value);window.scrollTo(0,0)}}/></label>
           <div className="shop-actions">
             <button onClick={openMyOrders} aria-label="Track orders and bills"><Receipt size={19}/><span>Orders</span></button>
-            {customerSession?<button title={customerSession.user.name} aria-label="Logout" onClick={()=>{clearShoppingState();logoutRole('customer')}}><LogOut size={18}/><span>Logout</span></button>:
-              <button aria-label="Customer login or register" onClick={()=>setAuthModalOpen(true)}><LogIn size={18}/><span>Sign in</span></button>}
+            {customerSession?<button title={customerSession.user.name} aria-label="Logout" onClick={()=>{clearShoppingState();logoutRole('customer')}}><span>Logout</span><ArrowRight size={18}/></button>:
+              <button aria-label="Customer login or register" onClick={()=>setAuthModalOpen(true)}><ArrowLeft size={18}/><span>Sign in</span></button>}
           </div>
         </div>
       </header>
@@ -442,8 +468,12 @@ export const StorefrontPage: React.FC = () => {
         <button aria-current={activeTab==='Products'?'page':undefined} onClick={()=>showPage(true)}><ListFilter/>Products</button>
         <button aria-expanded={menuOpen} aria-haspopup="dialog" onClick={()=>navigate(location.pathname+location.search+'#menu',{replace:categoriesOpen,state:{mobileMenu:true}})}><Menu/>Menu</button>
       </nav>
-      <MobileNavigation storefront/>
-      <FloatingCart count={cartSummary.totalCount} onOpen={()=>setCartOpen(true)} bottomOffset={90}/>
+      <MobileNavigation storefront inspect={setDetailProduct} onSearch={q => {
+        setSearchParams({ view: 'products', q: q.trim() }, { replace: true });
+        window.scrollTo(0, 0);
+      }} />
+      <BasketSummary cart={cart} currency={cur} onOpen={() => setCartOpen(true)} />
+      <FloatingCart count={cartSummary.totalCount} onOpen={()=>setCartOpen(true)} bottomOffset={164}/>
 
       {home && hero && <section className="shop-width feature">
         <img key={hero.id} src={hero.imageUrl} alt={hero.name} fetchPriority="high"/>
@@ -508,16 +538,24 @@ export const StorefrontPage: React.FC = () => {
       {/* Main Catalog Area */}
       <main className="shop-width catalogue">
         <div className="catalogue-heading">
-          <h2>{search?'Search results':selectedCategory==='All'?'All products':selectedCategory} <small>{filteredProducts.length}</small></h2>
+          <h2>{search?'Results for “' + search + '”':selectedCategory==='All'?'All products':selectedCategory} <small>{filteredProducts.length}</small></h2>
           <select aria-label="Sort products" value={sort} onChange={e=>setSort(e.target.value)}>
             <option value="featured">Featured</option><option value="low">Price ↑</option><option value="high">Price ↓</option><option value="name">Name A–Z</option>
           </select>
         </div>
-        <div ref={filterStrip} className="category-strip custom-scrollbar">
-          {categories.map(cat=><button key={cat} aria-pressed={selectedCategory===cat} onClick={()=>handleSelectCategory(cat)}>{cat}</button>)}
+        <div className="category-controls">
+          {overflow && <button aria-label="Previous categories" onClick={() => scrollFilters(-1)}><ChevronLeft size={18} /></button>}
+          <div ref={filterStrip} className="category-strip">
+            {categories.map(cat=><button key={cat} aria-pressed={selectedCategory===cat} onClick={()=>handleSelectCategory(cat)}>{cat}</button>)}
+          </div>
+          {overflow && <button aria-label="More categories" onClick={() => scrollFilters(1)}><ChevronRight size={18} /></button>}
         </div>
         {/* Product Grid */}
-        {filteredProducts.length === 0 ? (
+        {catalogueLoading && !products.length ? (
+          <div className="merch-grid" role="status" aria-label="Loading products">
+            {[0,1,2,3].map(i => <div key={i} className="product-skeleton" />)}
+          </div>
+        ) : filteredProducts.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
             <Package className="w-10 h-10 text-slate-400 mx-auto mb-3" />
             <h3 className="font-heading text-lg font-bold text-slate-800">No matching products</h3>
@@ -756,7 +794,7 @@ export const StorefrontPage: React.FC = () => {
                               <img
                                 src={entry.product.imageUrl}
                                 alt={entry.product.name}
-                                className="w-16 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
+                                className="w-16 h-14 rounded-lg object-contain border border-slate-200 shrink-0"
                               />
                               <div className="flex-1 min-w-0">
                                 <div className="font-semibold text-xs text-slate-900 leading-snug break-words">
@@ -1001,10 +1039,7 @@ export const StorefrontPage: React.FC = () => {
           promptMessage={authPrompt}
           onSuccess={() => {
             if (requestOrders) setOrdersModalOpen(true);
-            if (pendingAdd) {
-              applyCartAddition(pendingAdd.product, pendingAdd.qty);
-              setPendingAdd(null);
-            }
+            setConfirmedAdd(pendingAdd);
             setAuthPrompt(null);
           }}
           onClose={() => {

@@ -13,7 +13,7 @@
   position:relative;
   gap:9px;
   min-width:0;
-  width:clamp(184px,19vw,285px);
+  width:clamp(235px,32vw,405px);
   border-radius:12px;
   min-height:48px;
   cursor:pointer;
@@ -26,7 +26,17 @@
 .shop-location strong,.shop-location small {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .shop-location strong{font-size:14px;font-weight:700}
 .shop-location small{color:#546960;font-size:12px}
-.shop-location select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.shop .catalogue-heading h2 {overflow-wrap:anywhere;min-width:0}
+@media(min-width:901px) {
+  .shop .catalog-menu {margin-inline-start:auto}
+  .shop .shop-actions {margin-left:0}
+}
+@media(prefers-reduced-motion:no-preference){
+  .shop .checkout-dialog[open]>div {animation:checkout-in .22s ease-out}
+  .customer-phone .shop-screen {animation:screen-in .16s ease-out}
+  @keyframes checkout-in {from {opacity:.6;transform:translateX(22px)}}
+  @keyframes screen-in {from {opacity:.55;transform:translateY(4px)}}
+}
 .shop .shop-actions{gap:8px}
 .shop .shop-actions button {min-width:44px;height:44px;padding-inline:12px;font-size:14px}
 .shop .shop-actions button:last-child {color:white;background:var(--pine);box-shadow:var(--action);--focus-color:#007450}
@@ -69,7 +79,7 @@
 }
 .shop-dock button:focus-visible {outline-offset:0}
 .shop :is(button,select,input,textarea,a){scroll-margin-block:calc(var(--shop-header-height) + 10px) calc(100px + env(safe-area-inset-bottom))}
-.shop .mobile-nav{width:min(94vw,430px)}
+
 .shop .mobile-nav-body {font-weight:600}
 .shop .mobile-nav-body a {color:#143d32}
 @media(min-width:901px) and (max-width:1140px) {
@@ -89,9 +99,7 @@
     align-content:center;
   }
   .shop .shop-actions {grid-column:2;grid-row:1;justify-self:end}
-  .shop .find-products{grid-column:2;grid-row:2;width:clamp(154px,43vw,352px)}
-  .shop .find-products input{height:42px}
-  .shop .shop-location{grid-row:2;grid-column:1;width:100%;padding-inline:0;gap:5px}
+  .shop .shop-location{grid-row:2;grid-column:1 / -1;width:100%;padding-inline:0;gap:5px}
   .shop-location strong{font-size:13px}
   .shop-location small{font-size:11px}
   .shop .shop-actions button span{display:inline}
@@ -103,14 +111,11 @@
   .shop .shop-actions button {padding-inline:8px;gap:5px;font-size:13px}
   .shop .shop-actions button:first-child span{display:none}
   .shop .shop-actions{gap:4px}
-  .shop .find-products input::placeholder{color:transparent}
-  .shop .find-products:has(input:placeholder-shown):not(:focus-within)::after{content:'Search';position:absolute;left:38px;font-size:13px;pointer-events:none}
-  .shop .find-products{position:relative;gap:6px}
   .shop-location svg:first-child{width:16px}
   .shop .mainbar{column-gap:6px}
 }
 @media(max-width:365px) {
-  .shop .find-products{width:139px}
+
   .shop .shop-actions button:last-child{font-size:12px}
   .shop .wordmark{font-size:17px}
 }
@@ -119,3 +124,36 @@
   .shop-dock{bottom:0;padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
   .shop-dock button {min-height:44px}
 }
+
+.catalogue-loading {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:12px;
+  min-height:60dvh;
+  font-weight:650;
+  color:#073f32;
+}
+.product-skeleton {
+  height:clamp(190px,24vw,340px);
+  border-radius:18px;
+  background:linear-gradient(100deg,#ecf2ec 25%,#fafcf9 45%,#ecf2ec 65%) 0 0/220% 100%;
+}
+@media(prefers-reduced-motion:no-preference) {
+  .product-skeleton {animation:loading-shine 1.5s linear infinite}
+  @keyframes loading-shine {to {background-position:-220% 0}}
+}
+
+.category-controls { display:flex; gap:6px; align-items:center; margin-bottom:12px }
+.category-controls > button {
+  display:grid; place-items:center; flex:0 0 42px; height:44px;
+  background:#edf6ee; color:var(--pine); border-radius:15px; box-shadow:var(--raised);
+}
+.category-controls > button:hover { background:#ddeddf }
+.category-controls .category-strip {
+  flex:1; min-width:0; margin:0; padding:5px 5px 10px; scrollbar-width:none !important;
+  background: linear-gradient(to right,var(--fill) var(--progress-x),var(--rail) var(--progress-x)) left bottom / 100% 4px no-repeat; overscroll-behavior-x:contain;
+}
+.category-strip::-webkit-scrollbar { display:none }
+.category-controls:not(:has(>button)) .category-strip {background:none}
+@media(prefers-reduced-motion:no-preference){ .category-strip { scroll-behavior:smooth } }

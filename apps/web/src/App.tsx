@@ -1,3 +1,4 @@
+import { watchScrollProgress } from './lib/scrollProgress';
 import React, { useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
@@ -14,6 +15,7 @@ import { DeliveryAppPage } from './pages/DeliveryAppPage';
 import { BuildsBrandPage } from './pages/BuildsBrandPage';
 
 export const App: React.FC = () => {
+  React.useEffect(watchScrollProgress, []);
   const [booting, setBooting] = useState(() => {
     const seen = sessionStorage.getItem('aurelia_boot_seen');
     return !seen;

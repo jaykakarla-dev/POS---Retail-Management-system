@@ -46,24 +46,33 @@
   animation: cartPopIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.custom-scrollbar {
+/* Native drag targets stay in place. Tracks fill from the leading edge. */
+:root, body * {
+  --progress-x: 0%;
+  --progress-y: 0%;
+  --rail: #dcebe4;
+  --fill: #078059;
   scrollbar-width: thin;
-  scrollbar-color: #94a3b8 transparent;
-  scroll-behavior: smooth;
+  scrollbar-color: var(--fill) var(--rail);
 }
-.custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+@supports selector(::-webkit-scrollbar) {
+  :root, body * {
+    scrollbar-width: auto !important;
+    scrollbar-color: auto;
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track:vertical {
+    background: linear-gradient(to bottom, var(--fill) var(--progress-y), var(--rail) var(--progress-y));
+  }
+  ::-webkit-scrollbar-track:horizontal {
+    background: linear-gradient(to right, var(--fill) var(--progress-x), var(--rail) var(--progress-x));
+  }
+  ::-webkit-scrollbar-thumb { border-radius: 10px; background: #07654826; }
+  ::-webkit-scrollbar-thumb:hover { background: #075e4a88; }
+  ::-webkit-scrollbar-thumb:active { background: #064f3f; }
 }
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background-color: #cbd5e1;
-  border-radius: 9999px;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: #94a3b8;
+@media(prefers-reduced-motion: no-preference) {
+  .custom-scrollbar { scroll-behavior: smooth; }
 }
 
 /* Thermal POS Receipt & A4 Invoice Print Isolation */
@@ -120,5 +129,17 @@
 
   .no-print {
     display: none !important;
+  }
+}
+
+@media screen {
+  html[data-page-track]::after {
+    content: '';
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 10000;
+    width: 4px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, var(--fill) var(--progress-y), var(--rail) var(--progress-y));
   }
 }

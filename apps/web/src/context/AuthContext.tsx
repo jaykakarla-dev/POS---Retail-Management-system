@@ -15,7 +15,7 @@ interface AuthContextValue {
     slot: 'customer' | 'pos' | 'driver',
     identifier: string,
     password: string,
-    expectedRole?: UserRole
+    expectedRole?: UserRole, signal?: AbortSignal
   ) => Promise<AuthUser>;
   registerCustomer: (payload: {
     name: string;
@@ -24,7 +24,7 @@ interface AuthContextValue {
     password: string;
     storeId?: string;
     address?: string;
-  }) => Promise<AuthUser>;
+  }, signal?: AbortSignal) => Promise<AuthUser>;
   logoutRole: (slot: 'customer' | 'pos' | 'driver') => Promise<void>;
 }
 
@@ -34,14 +34,21 @@ const STORAGE_KEYS = {
   driver: 'aurelia_auth_driver',
 } as const;
 
-function loadStored(key: string): RoleSession | null {
+function loadStored(key: string): { token: string } | null {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
-    return JSON.parse(raw) as RoleSession;
+    const token = JSON.parse(raw)?.token;
+    return typeof token === 'string' && /^[a-f0-9]{48}$/.test(token) ? { token } : null;
   } catch {
     return null;
   }
+}
+
+function checkCancellation(session: RoleSession, signal?: AbortSignal) {
+  if (!signal?.aborted) return;
+  void api.logout(session.token).catch(() => {});
+  throw new DOMException('Sign-in cancelled', 'AbortError');
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -71,8 +78,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (!current()) return;
           if (roles.some(role => role === user.role)) setter({ token, user });
           else localStorage.removeItem(storageKey);
-        }).catch(() => {
-          if (current()) localStorage.removeItem(storageKey);
+        }).catch((error) => {
+          // A connection failure is not a rejection. Leave the slot closed until revalidated.
+          if (current() && !(error instanceof TypeError)) localStorage.removeItem(storageKey);
         });
       }
     }
@@ -88,7 +96,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const persistSlot = useCallback(
     (slot: 'customer' | 'pos' | 'driver', session: RoleSession | null) => {
       if (session) {
-        localStorage.setItem(STORAGE_KEYS[slot], JSON.stringify(session));
+        localStorage.setItem(STORAGE_KEYS[slot], JSON.stringify({ token: session.token }));
       } else {
         localStorage.removeItem(STORAGE_KEYS[slot]);
       }
@@ -104,9 +112,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       slot: 'customer' | 'pos' | 'driver',
       identifier: string,
       password: string,
-      expectedRole?: UserRole
+      expectedRole?: UserRole, signal?: AbortSignal
     ) => {
-      const res = await api.login({ identifier, password, expectedRole });
+      const role = expectedRole ?? ({ customer: 'CUSTOMER', pos: 'POS_CASHIER', driver: 'DRIVER' } as const)[slot];
+      const res = await api.login({ identifier, password, expectedRole: role });
+      checkCancellation(res, signal);
       persistSlot(slot, res);
       return res.user;
     },
@@ -121,8 +131,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       password: string;
       storeId?: string;
       address?: string;
-    }) => {
+    }, signal?: AbortSignal) => {
       const res = await api.registerCustomer(payload);
+      checkCancellation(res, signal);
       persistSlot('customer', res);
       return res.user;
     },
