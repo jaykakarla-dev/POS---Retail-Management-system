@@ -26,6 +26,7 @@ import { computeBearingDeg, round2 } from '@aurelia/shared';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { BrandMark, SplashScreen } from '../components/brand/AureliaBrand';
+import { AccessPanel } from '../components/auth/AuthPanels';
 import { LiveGpsMap } from '../components/maps/LiveGpsMap';
 
 type RiderTab = 'queue' | 'active' | 'earnings' | 'profile';
@@ -287,7 +288,7 @@ export const DeliveryAppPage: React.FC = () => {
   // Rider Login Screen
   if (!driverSession) {
     return (
-      <div className="min-h-dvh bg-slate-950 py-3 px-2 sm:py-6 sm:px-4 flex flex-col items-center justify-center">
+      <>
         {showSplash && (
           <SplashScreen
             variant="driver"
@@ -295,98 +296,96 @@ export const DeliveryAppPage: React.FC = () => {
             onFinish={() => setShowSplash(false)}
           />
         )}
-        <div className="w-full max-w-[430px] bg-slate-900 text-white rounded-2xl sm:rounded-[34px] shadow-2xl border sm:border-[6px] border-slate-800 p-4 sm:p-6 space-y-5">
-          <div className="flex items-center gap-3">
-            <BrandMark variant="driver" size={50} />
+        <AccessPanel rider>
+          <div className="space-y-5">
             <div>
-              <div className="text-[11px] font-mono uppercase tracking-widest text-orange-400">
-                Aurelia Dispatch Rider App
+              <div className="auth-kicker">Delivery desk</div>
+              <h1>Rider Sign In</h1>
+              <p>View your deliveries, verify pickups and record payments.</p>
+            </div>
+
+            {loginError && (
+              <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-900">
+                {loginError}
               </div>
-              <h1 className="font-heading text-2xl font-extrabold">Rider Sign In</h1>
-            </div>
-          </div>
+            )}
 
-          <p className="text-xs text-slate-300">
-            Log in to see assigned deliveries, verify Store Pickup OTPs, transmit accurate GPS, and collect Customer OTP & COD payments.
-          </p>
-
-          {loginError && (
-            <div className="rounded-xl bg-red-500/20 border border-red-400/40 px-3 py-2 text-xs text-red-200">
-              {loginError}
-            </div>
-          )}
-
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setLoginError(null);
-              setLoggingIn(true);
-              try {
-                await loginRole('driver', loginIdent, loginPin, 'DRIVER');
-              } catch (err) {
-                setLoginError(err instanceof Error ? err.message : 'Login failed');
-              } finally {
-                setLoggingIn(false);
-              }
-            }}
-            className="space-y-3 text-xs"
-          >
-            <label className="block space-y-1">
-              <span className="font-semibold text-slate-300">Rider ID, Email or Phone</span>
-              <input
-                required
-                value={loginIdent}
-                onChange={(e) => setLoginIdent(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 font-mono text-white"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="font-semibold text-slate-300">Rider PIN</span>
-              <input
-                required
-                type="password"
-                value={loginPin}
-                onChange={(e) => setLoginPin(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 font-mono text-white"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={loggingIn}
-              className="w-full min-h-[48px] rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setLoginError(null);
+                setLoggingIn(true);
+                try {
+                  await loginRole('driver', loginIdent, loginPin, 'DRIVER');
+                } catch (err) {
+                  setLoginError(err instanceof Error ? err.message : 'Login failed');
+                } finally {
+                  setLoggingIn(false);
+                }
+              }}
+              className="space-y-3 text-xs"
             >
-              <KeyRound className="w-4 h-4" />
-              {loggingIn ? 'Signing In...' : 'Sign In & Go On Duty'}
-            </button>
-          </form>
+              <label className="block space-y-1">
+                <span className="font-semibold text-slate-300">Rider ID, Email or Phone</span>
+                <input
+                  required
+                  autoComplete="username"
+                  value={loginIdent}
+                  onChange={(e) => setLoginIdent(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 font-mono text-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-semibold text-slate-300">Rider PIN</span>
+                <input
+                  required
+                  type="password"
+                  autoComplete="current-password"
+                  value={loginPin}
+                  onChange={(e) => setLoginPin(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 font-mono text-white"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={loggingIn}
+                className="w-full min-h-[48px] rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <KeyRound className="w-4 h-4" />
+                {loggingIn ? 'Signing In...' : 'Sign In & Go On Duty'}
+              </button>
+            </form>
 
-          <div className="pt-3 border-t border-slate-800 space-y-2 text-xs">
-            <div className="text-[10.5px] font-bold uppercase text-slate-400">
-              Quick Demo Rider Profiles
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { name: 'Arjun', id: 'RDR-01', pin: '1111' },
-                { name: 'Vikram', id: 'RDR-02', pin: '2222' },
-                { name: 'Meera', id: 'RDR-03', pin: '3333' },
-              ].map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => {
-                    setLoginIdent(r.id);
-                    setLoginPin(r.pin);
-                  }}
-                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-left cursor-pointer"
-                >
-                  <div className="font-bold">{r.name}</div>
-                  <div className="font-mono text-[10px] text-orange-300">{r.id} / {r.pin}</div>
-                </button>
-              ))}
+            <div className="pt-3 border-t border-slate-200 space-y-2 text-xs">
+              <div className="text-[10.5px] font-bold uppercase text-slate-600">
+                Quick Demo Rider Profiles
+              </div>
+              <div className="auth-demo grid grid-cols-3 gap-1.5">
+                {[
+                  { name: 'Arjun', id: 'RDR-01', pin: '1111' },
+                  { name: 'Vikram', id: 'RDR-02', pin: '2222' },
+                  { name: 'Meera', id: 'RDR-03', pin: '3333' },
+                ].map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      setLoginError(null);
+                      setLoginIdent(r.id);
+                      setLoginPin(r.pin);
+                    }}
+                    aria-pressed={loginIdent === r.id}
+                    className="p-2 rounded-xl text-left"
+                  >
+                    <div className="font-bold">{r.name}</div>
+                    <div className="font-mono text-[10px] text-slate-600">{r.id} / {r.pin}</div>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      </div>
+        </AccessPanel>
+      </>
     );
   }
 

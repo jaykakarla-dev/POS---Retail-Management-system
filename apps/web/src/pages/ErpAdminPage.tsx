@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpRight,
+  CreditCard,
+  IndianRupee,
   BarChart3,
   Barcode,
   Building2,
@@ -49,6 +52,8 @@ import { LiveGpsMap } from '../components/maps/LiveGpsMap';
 import { BarcodeSvg } from '../components/print/BarcodeSvg';
 import { PrintBillModal } from '../components/print/PrintModal';
 import { formatMoney } from '../components/print/ThermalReceipt';
+
+import './erp.css';
 
 type ErpTab = 'overview' | 'catalog' | 'inventory' | 'procurement' | 'dispatch' | 'store-builder';
 
@@ -135,7 +140,11 @@ export const ErpAdminPage: React.FC = () => {
   const [newStoreTaxId, setNewStoreTaxId] = useState('29AAACN8812R1Z3');
   const [newStoreWidth, setNewStoreWidth] = useState<'80mm' | '58mm'>('80mm');
 
+  const requestId = React.useRef(0);
+  const [refreshing, setRefreshing] = useState(false);
   async function loadErpData(storeId: string) {
+    const id = ++requestId.current;
+    setRefreshing(true);
     try {
       const [an, vn, po, mv, dl, dr] = await Promise.all([
         api.getAnalytics(storeId),
@@ -145,13 +154,14 @@ export const ErpAdminPage: React.FC = () => {
         api.getDeliveries({ storeId }),
         api.getDrivers(),
       ]);
+      if (id !== requestId.current) return;
       setAnalytics(an);
       setVendors(vn.vendors);
       setPurchaseOrders(po.purchaseOrders);
       setMovements(mv.movements);
       setDeliveries(dl.deliveries);
       setDrivers(dr.drivers);
-      if (vn.vendors[0] && !poVendorId) setPoVendorId(vn.vendors[0].id);
+      setPoVendorId(prev => vn.vendors.some(v => v.id === prev) ? prev : vn.vendors[0]?.id ?? '');
       if (dl.deliveries[0]) {
         setSelectedDelivery((prev) =>
           prev ? dl.deliveries.find((d) => d.id === prev.id) ?? dl.deliveries[0] : dl.deliveries[0]
@@ -160,12 +170,23 @@ export const ErpAdminPage: React.FC = () => {
         setSelectedDelivery(null);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to load ERP data');
+      if (id === requestId.current) setErrorMsg(err instanceof Error ? err.message : 'Failed to load ERP data');
+    } finally {
+      if (id === requestId.current) setRefreshing(false);
     }
   }
 
   useEffect(() => {
     if (activeStore) {
+      setCatFilter('All');
+      setRenamingCatId(null);
+      setAnalytics(null);
+      setDeliveries([]);
+      setSelectedDelivery(null);
+      setPurchaseOrders([]);
+      setVendors([]);
+      setMovements([]);
+      setErrorMsg(null);
       loadErpData(activeStore.id);
       const tpl = RETAIL_VERTICAL_TEMPLATES[activeStore.vertical];
       setProdCategory(tpl.defaultCategories[0] ?? 'General');
@@ -476,20 +497,20 @@ export const ErpAdminPage: React.FC = () => {
   const cur = activeStore.currencySymbol || '₹';
 
   return (
-    <div className="min-h-screen bg-slate-100">
+    <div className="erp min-h-screen">
       {/* Top Industrial ERP Header */}
-      <div className="bg-slate-900 text-white border-b border-slate-800 px-4 sm:px-6 py-4">
+      <div className="erp-mast text-white px-4 sm:px-6">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="text-[11px] font-mono uppercase tracking-widest text-emerald-400">
-              AureliaPOS ERP & Backend Console
+              Store management
             </div>
             <h1 className="font-heading text-xl font-bold text-white">
-              {activeStore.name} — Back-Office Operations
+              {activeStore.name}
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <div className="erp-actions flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
             <select
               value={activeStore.id}
               onChange={(e) => setActiveStoreId(e.target.value)}
@@ -505,11 +526,17 @@ export const ErpAdminPage: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => loadErpData(activeStore.id)}
+              disabled={refreshing}
+              onClick={() => {
+                setErrorMsg(null);
+                loadErpData(activeStore.id);
+                refreshProducts();
+                refreshCategories();
+              }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
-              Refresh
+              {refreshing ? 'Syncing…' : 'Refresh'}
             </button>
 
             <div className="inline-flex items-center gap-2 rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-xs">
@@ -528,20 +555,21 @@ export const ErpAdminPage: React.FC = () => {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="max-w-7xl mx-auto mt-4 flex flex-wrap items-center gap-1.5 pb-1">
+        <div className="erp-nav max-w-7xl mx-auto" role="group" aria-label="Administration">
           {(
             [
-              { id: 'overview', label: 'Overview & KPIs', icon: BarChart3 },
-              { id: 'catalog', label: 'Products & Uploads', icon: Upload },
-              { id: 'inventory', label: 'Inventory & Ledger', icon: Package },
-              { id: 'procurement', label: 'Vendors & POs', icon: ClipboardList },
-              { id: 'dispatch', label: 'Delivery Dispatch & GPS', icon: Truck },
-              { id: 'store-builder', label: 'Create / Clone Retail POS', icon: Building2 },
+              { id: 'overview', label: 'Overview', icon: BarChart3 },
+              { id: 'catalog', label: 'Products', icon: Upload },
+              { id: 'inventory', label: 'Inventory', icon: Package },
+              { id: 'procurement', label: 'Purchasing', icon: ClipboardList },
+              { id: 'dispatch', label: 'Dispatch', icon: Truck },
+              { id: 'store-builder', label: 'Stores', icon: Building2 },
             ] as const
           ).map((t) => (
             <button
               key={t.id}
               type="button"
+              aria-pressed={tab === t.id}
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 tab === t.id
@@ -556,7 +584,7 @@ export const ErpAdminPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <div className="erp-body max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
         {notice && (
           <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-50 border border-emerald-300 px-4 py-3 text-xs font-medium text-emerald-950">
             <span className="flex items-center gap-2">
@@ -580,84 +608,53 @@ export const ErpAdminPage: React.FC = () => {
         {/* TAB 1: OVERVIEW & ANALYTICS */}
         {tab === 'overview' && analytics && (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-              {[
-                {
-                  label: 'Total Revenue',
-                  value: formatMoney(analytics.kpis.totalRevenue, cur),
-                  sub: `${analytics.kpis.orderCount} orders · AOV ${formatMoney(analytics.kpis.avgOrderValue, cur)}`,
-                  tone: 'text-emerald-800',
-                },
-                {
-                  label: 'Inventory Cost Value',
-                  value: formatMoney(analytics.kpis.inventoryValue, cur),
-                  sub: `${analytics.kpis.productCount} active SKUs`,
-                  tone: 'text-slate-900',
-                },
-                {
-                  label: 'Low-Stock Alerts',
-                  value: String(analytics.kpis.lowStockCount),
-                  sub: 'Below reorder threshold',
-                  tone: analytics.kpis.lowStockCount > 0 ? 'text-orange-700' : 'text-emerald-700',
-                },
-                {
-                  label: 'Open PO Pipeline',
-                  value: formatMoney(analytics.kpis.openPoValue, cur),
-                  sub: `${analytics.kpis.openPoCount} active POs`,
-                  tone: 'text-blue-800',
-                },
-                {
-                  label: 'Live GPS Deliveries',
-                  value: String(analytics.kpis.activeDeliveryCount),
-                  sub: 'Tracked in real time',
-                  tone: 'text-orange-700',
-                },
-              ].map((kpi) => (
-                <div
-                  key={kpi.label}
-                  className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs min-w-0"
-                >
-                  <div className="text-xs font-semibold text-slate-500">{kpi.label}</div>
-                  <div className={`font-heading text-xl sm:text-2xl font-extrabold mt-1 break-words ${kpi.tone}`}>
-                    {kpi.value}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-1">{kpi.sub}</div>
-                </div>
+            <div className="erp-heading">
+              <h2>Store overview</h2>
+              <button type="button" onClick={() => openProductModal(null)}>
+                <Plus size={17} /> Add product
+              </button>
+            </div>
+            <div className="erp-metrics">
+              {([
+                { label: 'Total revenue', value: formatMoney(analytics.kpis.totalRevenue, cur),
+                  sub: `${analytics.kpis.orderCount} orders · Avg. ${formatMoney(analytics.kpis.avgOrderValue, cur)}`, icon: IndianRupee },
+                { label: 'Inventory cost', value: formatMoney(analytics.kpis.inventoryValue, cur),
+                  sub: `${analytics.kpis.productCount} active SKUs`, icon: Package, to: 'inventory' },
+                { label: 'Low stock', value: analytics.kpis.lowStockCount, sub: 'At or below reorder level', icon: AlertTriangle, to: 'inventory' },
+                { label: 'Open purchases', value: formatMoney(analytics.kpis.openPoValue, cur),
+                  sub: `${analytics.kpis.openPoCount} open POs`, icon: ClipboardList, to: 'procurement' },
+                { label: 'Active deliveries', value: analytics.kpis.activeDeliveryCount, sub: 'View dispatch', icon: Truck, to: 'dispatch' },
+              ] satisfies Array<{label:string; value:number|string; sub:string; icon:typeof Package; to?:ErpTab}>).map(kpi => (
+                <button type="button" className="erp-metric" key={kpi.label} disabled={!kpi.to}
+                  onClick={() => kpi.to && setTab(kpi.to)}>
+                  <span><kpi.icon size={16} />{kpi.label}{kpi.to && <ArrowUpRight size={15} />}</span>
+                  <strong>{kpi.value}</strong>
+                  <small>{kpi.sub}</small>
+                </button>
               ))}
             </div>
-
             <div className="grid lg:grid-cols-2 gap-5">
-              {/* Channel & Payment Mix */}
               <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-                <h2 className="font-heading font-bold text-sm text-slate-900">
-                  Sales Channel Breakdown
-                </h2>
-                <div className="space-y-3">
-                  {analytics.byChannel.map((c) => {
-                    const pct =
-                      analytics.kpis.totalRevenue > 0
-                        ? Math.round((c.revenue / analytics.kpis.totalRevenue) * 100)
-                        : 0;
-                    return (
-                      <div key={c.channel} className="space-y-1 text-xs">
-                        <div className="flex justify-between font-semibold">
-                          <span>
-                            {c.channel} ({c.count} orders)
-                          </span>
-                          <span className="font-mono">
-                            {formatMoney(c.revenue, cur)} ({pct}%)
-                          </span>
-                        </div>
-                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className="h-full bg-emerald-600 rounded-full"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
+                <h2 className="flex items-center gap-2"><BarChart3 size={18} /> Sales by channel</h2>
+                {!analytics.byChannel.length && <p className="text-sm text-slate-600">No sales recorded yet.</p>}
+                {analytics.byChannel.map(c => {
+                  const share = analytics.kpis.totalRevenue > 0 ? Math.round(100 * c.revenue / analytics.kpis.totalRevenue) : 0;
+                  return (
+                    <div key={c.channel} className="erp-channel">
+                      <div className="flex flex-wrap justify-between gap-1">
+                        <span>{c.channel.replaceAll('_', ' ')} · {c.count} {c.count === 1 ? 'order' : 'orders'}</span>
+                        <b>{formatMoney(c.revenue, cur)} · {share}%</b>
                       </div>
-                    );
-                  })}
-                </div>
+                      <div><span style={{width: `${share}%`}} /></div>
+                    </div>
+                  );
+                })}
+                {analytics.byPayment.length > 0 && (
+                  <div className="erp-payments">
+                    <CreditCard size={17} aria-label="Payment methods" />
+                    {analytics.byPayment.map(p => <span key={p.method}>{p.method} <b>{formatMoney(p.revenue, cur)}</b></span>)}
+                  </div>
+                )}
               </div>
 
               {/* Low-Stock Auto-PO Action Panel */}
@@ -665,7 +662,7 @@ export const ErpAdminPage: React.FC = () => {
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="font-heading font-bold text-sm text-slate-900 flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-orange-600" />
-                    Low-Stock Reorder Queue ({lowStockProducts.length})
+                    Reorder queue ({lowStockProducts.length})
                   </h2>
                 </div>
                 {lowStockProducts.length === 0 ? (
@@ -676,7 +673,8 @@ export const ErpAdminPage: React.FC = () => {
                   <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
                     {lowStockProducts.map((p) => (
                       <div key={p.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                        <div>
+                        <img className="h-12 w-12 object-cover rounded-xl" src={p.imageUrl} alt="" />
+                        <div className="flex-1">
                           <div className="font-semibold text-slate-900">{p.name}</div>
                           <div className="font-mono text-[11px] text-orange-700">
                             Stock: {p.stockQty} {p.unit} (Min: {p.reorderLevel})
@@ -704,7 +702,7 @@ export const ErpAdminPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-xl border border-slate-200 p-4">
               <div>
                 <h2 className="font-heading font-bold text-base text-slate-900">
-                  Backend Product Catalog, Flexible Categories & Barcodes ({products.length} SKUs)
+                  Product catalog ({products.length} SKUs)
                 </h2>
                 <p className="text-xs text-slate-500">
                   Create custom categories, auto-generate EAN-13 barcodes, print stickers, and sync instantly to Storefront, POS & Mobile Apps.
@@ -759,7 +757,7 @@ export const ErpAdminPage: React.FC = () => {
                 <div>
                   <h3 className="font-heading font-bold text-xs uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                     <FolderPlus className="w-4 h-4 text-emerald-700" />
-                    Flexible Product Categories ({storeCategories.length})
+                    Product categories ({storeCategories.length})
                   </h3>
                 </div>
                 <form onSubmit={handleCreateCategory} className="flex items-center gap-2">
@@ -807,6 +805,7 @@ export const ErpAdminPage: React.FC = () => {
                       {isRenaming ? (
                         <div className="flex items-center gap-1">
                           <input
+                            aria-label="Rename category"
                             value={renamingCatName}
                             onChange={(e) => setRenamingCatName(e.target.value)}
                             className="px-2 py-0.5 rounded bg-white text-slate-900 text-xs w-28 border border-slate-300"
@@ -820,6 +819,7 @@ export const ErpAdminPage: React.FC = () => {
                           </button>
                           <button
                             type="button"
+                            aria-label="Cancel rename"
                             onClick={() => setRenamingCatId(null)}
                             className="px-1 py-0.5 text-[10px] opacity-80 cursor-pointer"
                           >
@@ -948,8 +948,13 @@ export const ErpAdminPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={async () => {
-                              await api.deleteProduct(p.id);
-                              refreshProducts();
+                              if (!window.confirm(`Archive ${p.name}?`)) return;
+                              try {
+                                await api.deleteProduct(p.id);
+                                await Promise.all([refreshProducts(), refreshCategories(), loadErpData(activeStore.id)]);
+                              } catch (error) {
+                                setErrorMsg(error instanceof Error ? error.message : 'Unable to archive product');
+                              }
                             }}
                             title="Archive Product"
                             className="p-1.5 rounded text-slate-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
@@ -976,6 +981,7 @@ export const ErpAdminPage: React.FC = () => {
         {/* TAB 3: INVENTORY, STOCK IN/OUT, AUDIT & STOCK REPORTS */}
         {tab === 'inventory' && (
           <ErpInventoryReportsPanel
+            key={activeStore.id}
             store={activeStore}
             products={products}
             movements={movements}

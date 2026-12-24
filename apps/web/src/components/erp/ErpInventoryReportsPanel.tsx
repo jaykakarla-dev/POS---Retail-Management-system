@@ -60,7 +60,7 @@ export const ErpInventoryReportsPanel: React.FC<{
       setSummary(data.summary);
       setReportRows(data.rows);
     } catch {
-      // ignore transient error
+      setErrFeedback('Unable to refresh the stock report. Use Sync to retry.');
     }
   }
 
@@ -70,7 +70,7 @@ export const ErpInventoryReportsPanel: React.FC<{
       setSelectedProdId(products[0].id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.id, products.length]);
+  }, [store.id, products]);
 
   const categories = useMemo(
     () => ['All', ...Array.from(new Set(reportRows.map((r) => r.category)))],
@@ -149,7 +149,7 @@ export const ErpInventoryReportsPanel: React.FC<{
     <div className="space-y-5">
       {/* Stock Valuation & Audit Summary KPIs */}
       {summary && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="erp-stock grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
           {[
             { label: 'Total SKUs', value: String(summary.totalSkus), sub: `${summary.totalUnits} total units` },
             { label: 'Cost Valuation', value: formatMoney(summary.totalCostValue, cur), sub: 'Capital tied in stock' },
@@ -178,7 +178,7 @@ export const ErpInventoryReportsPanel: React.FC<{
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-heading font-bold text-sm text-slate-900">
-                Stock Entry / Exit & Audit Check
+                Adjust stock
               </h2>
               <p className="text-[11px] text-slate-500">
                 Scan a product barcode or select SKU to enter, exit, or reconcile physical stock.
@@ -204,6 +204,7 @@ export const ErpInventoryReportsPanel: React.FC<{
             ).map((opt) => (
               <button
                 key={opt.id}
+                aria-pressed={action === opt.id}
                 type="button"
                 onClick={() => {
                   setAction(opt.id);
@@ -249,7 +250,8 @@ export const ErpInventoryReportsPanel: React.FC<{
                 required
                 type="number"
                 step="0.25"
-                min="0"
+                min={action === 'AUDIT_SET' ? 0 : 0.25}
+                max={action === 'STOCK_OUT' ? activeProduct?.stockQty : undefined}
                 value={qtyInput}
                 onChange={(e) => setQtyInput(e.target.value)}
                 className="w-full px-2.5 py-2 rounded-lg border border-slate-300 font-mono font-bold"
@@ -312,7 +314,7 @@ export const ErpInventoryReportsPanel: React.FC<{
         <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-4 flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <h2 className="font-heading font-bold text-sm">
-              Inventory Audit Trail ({movements.length} movements)
+              Stock movements ({movements.length})
             </h2>
             <button
               type="button"
@@ -352,7 +354,7 @@ export const ErpInventoryReportsPanel: React.FC<{
         <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-heading font-bold text-base text-slate-900">
-              Stock Audit & Valuation Report ({filteredRows.length} SKUs)
+              Stock valuation ({filteredRows.length} SKUs)
             </h3>
             <p className="text-xs text-slate-500">
               Complete per-item stock entry, exit, cost valuation, retail potential, and barcode sticker printing.
@@ -365,12 +367,14 @@ export const ErpInventoryReportsPanel: React.FC<{
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter SKU / Barcode..."
+                aria-label="Search inventory"
+                placeholder="Product, SKU or barcode"
                 className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300"
               />
             </div>
 
             <select
+              aria-label="Filter by category"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
@@ -383,6 +387,7 @@ export const ErpInventoryReportsPanel: React.FC<{
             </select>
 
             <select
+              aria-label="Filter by stock status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'HEALTHY' | 'LOW' | 'OUT')}
               className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
@@ -438,6 +443,7 @@ export const ErpInventoryReportsPanel: React.FC<{
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
+              {!filteredRows.length && <tr><td colSpan={9} className="p-5 text-center text-slate-600">No matching products</td></tr>}
               {filteredRows.map((r) => {
                 const prod = products.find((p) => p.id === r.productId);
                 return (
