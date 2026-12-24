@@ -1,0 +1,69 @@
+.product-dialog {
+  margin: auto;
+  width: min(94vw, 896px);
+  max-width: none;
+  max-height: none;
+  background: transparent;
+  color: #143a30;
+  border-radius: 24px;
+  overflow-wrap: anywhere;
+  box-shadow: 0 26px 80px #032f2645;
+}
+.product-dialog::backdrop {
+  background: #021e18ad;
+  backdrop-filter: blur(5px);
+}
+.product-dialog button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.product-dialog button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+.product-dialog .product-price {
+  background: #eff6f2;
+  border-color: #dbe9e1;
+  box-shadow: inset 3px 3px 8px #174a3810, inset -3px -3px 8px white;
+}
+.product-dialog .product-price .font-heading {color: #065740}
+.product-dialog .product-actions > button {
+  border-radius: 16px;
+  box-shadow: 0 5px 12px #065a3f26, inset 0 1px 1px #ffffff52;
+}
+.product-dialog .product-actions > button:disabled {background: #475569;opacity: 1}
+.product-gallery .photo-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  gap: 5px;
+  flex-wrap: wrap;
+  background: #f2f7f4;
+}
+.product-gallery button {
+  display: grid;
+  place-items: center;
+  box-shadow: 2px 3px 7px #1538301c, -2px -2px 6px #ffffffb0;
+}
+.product-gallery button:enabled:active,
+.product-gallery button[aria-pressed=true] {
+  background: #e7f5ec;
+  box-shadow: inset 2px 2px 5px #134d372a, inset -2px -2px 5px white;
+  border-color: #087756;
+}
+.product-gallery button svg {width: 18px;height: 18px}
+.product-gallery button[aria-pressed] {display: block}
+.product-gallery .photo-tools button:first-child:not([aria-label]) {display:flex}
+@media (max-width: 767px) {
+  .product-dialog .product-actions {
+    position: sticky;
+    bottom: 0;
+    background: white;
+    padding: 10px 0 max(10px,env(safe-area-inset-bottom));
+  }
+  .product-gallery button[aria-pressed] > div {height: 48px}
+}
+@media (max-height: 610px) {
+  .product-dialog .product-actions {position:static}
+}

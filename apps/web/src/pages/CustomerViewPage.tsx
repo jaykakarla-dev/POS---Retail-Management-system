@@ -1,3 +1,4 @@
+import './surfaces.css';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, QrCode, Radio, ShieldCheck, Sparkles } from 'lucide-react';
@@ -11,21 +12,29 @@ import { formatMoney } from '../components/print/ThermalReceipt';
 
 export const CustomerViewPage: React.FC = () => {
   const { stores, activeStore, setActiveStoreId } = useStore();
-  const [display, setDisplay] = useState<PosCustomerDisplayState | null>(null);
+  const [snapshot, setDisplay] = useState<PosCustomerDisplayState | null>(null);
+
+  const display = snapshot?.storeId === activeStore?.id ? snapshot : null;
 
   useEffect(() => {
+    let current = true;
     if (!activeStore) return;
     api
       .getCustomerDisplay(activeStore.id)
-      .then((res) => setDisplay(res.display))
+      .then(({display: initial}) => {
+        if (current) setDisplay(prev => prev && prev.storeId === activeStore.id &&
+          (!initial || prev.updatedAt >= initial.updatedAt) ? prev : initial);
+      })
       .catch(() => {});
+    return () => { current = false; };
   }, [activeStore]);
 
   const { connected } = useRealtimeChannel(
     activeStore ? [`customer-view:${activeStore.id}`] : [],
     (msg) => {
       if (msg.type === 'customer-view:update' && msg.payload) {
-        setDisplay(msg.payload as PosCustomerDisplayState);
+        const next = msg.payload as PosCustomerDisplayState;
+        if (next.storeId === activeStore?.id) setDisplay(next);
       }
     }
   );
@@ -34,14 +43,14 @@ export const CustomerViewPage: React.FC = () => {
   const cur = activeStore.currencySymbol || '₹';
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col">
+    <div className="counter-display min-h-screen bg-slate-950 text-white flex flex-col">
       {/* Top Pole Display Bar */}
       <header className="px-4 sm:px-6 py-3 sm:py-4 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="flex items-center gap-3">
           <BrandMark variant="pos" size={44} />
           <div>
             <div className="text-xs font-mono text-emerald-400 uppercase tracking-widest">
-              Customer-Facing Pole Display
+              AureliaPOS · Checkout
             </div>
             <h1 className="font-heading text-xl font-bold">{activeStore.name}</h1>
           </div>
@@ -100,13 +109,13 @@ export const CustomerViewPage: React.FC = () => {
 
           <div className="flex-1 overflow-y-auto py-4 space-y-3 max-h-[500px]">
             {!display || display.items.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center py-20 text-center">
+              <div className="h-full flex flex-col items-center justify-center py-10 text-center">
                 <Sparkles className="w-12 h-12 text-emerald-400 mb-3" />
                 <div className="font-heading text-2xl font-bold text-white">
-                  Ready for Your Basket
+                  Ready to scan
                 </div>
                 <p className="text-sm text-slate-400 mt-1 max-w-sm">
-                  Items scanned on the POS Terminal appear here in real time with savings and GST breakdown.
+                  Your items, savings and taxes will appear here as the cashier scans.
                 </p>
               </div>
             ) : (
@@ -165,7 +174,7 @@ export const CustomerViewPage: React.FC = () => {
             </div>
 
             <div className="pt-4 border-t border-white/15 flex items-baseline justify-between">
-              <span className="font-heading text-lg font-bold text-slate-200">TOTAL DUE</span>
+              <span className="font-heading text-lg font-bold text-slate-200">{display?.status === 'COMPLETED' ? 'TOTAL PAID' : 'TOTAL DUE'}</span>
               <span className="font-heading text-4xl font-extrabold font-mono text-white">
                 {formatMoney(display?.grandTotal ?? 0, cur)}
               </span>
@@ -183,29 +192,32 @@ export const CustomerViewPage: React.FC = () => {
                 </p>
                 <div className="pt-2">
                   <QrSvg
-                    value={`${window.location.origin}/customer-app?track=${display.lastCompletedOrder.orderNumber}`}
+                    value={`${window.location.origin}/customer-app?track=${encodeURIComponent(display.lastCompletedOrder.id)}`}
                     size={130}
                   />
                 </div>
-                <p className="text-xs text-slate-400">Scan QR to download your digital bill</p>
+                <p className="text-xs text-slate-400">Scan to view your digital bill</p>
               </div>
-            ) : (
+            ) : display?.status === 'PAYMENT' && display.paymentMethod === 'UPI' && display.upiQrPayload && display.grandTotal > 0 ? (
               <div className="space-y-3">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
                   <QrCode className="w-4 h-4" />
                   Scan & Pay via UPI
                 </div>
                 <QrSvg
-                  value={
-                    display?.upiQrPayload ??
-                    `upi://pay?pa=aurelia@icici&pn=${encodeURIComponent(activeStore.name)}`
-                  }
+                  value={display.upiQrPayload}
                   size={164}
                 />
                 <div className="inline-flex items-center gap-1.5 text-xs text-slate-400">
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  Verified AureliaPOS Counter Checkout
+                  Confirm the total before paying
                 </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <ShieldCheck className="w-10 h-10 text-emerald-300 mx-auto" />
+                <h2 className="text-xl font-semibold">{display?.status === 'PAYMENT' ? 'Pay at the counter' : 'Payment'}</h2>
+                <p className="text-sm text-slate-300">{display?.status === 'PAYMENT' ? 'Follow the cashier’s instructions.' : 'Payment details will appear when checkout begins.'}</p>
               </div>
             )}
           </div>

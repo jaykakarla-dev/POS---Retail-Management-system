@@ -90,3 +90,21 @@
   .handheld-frame { max-width:460px; height:min(860px,calc(100dvh - 96px)); border-radius:24px; box-shadow:0 15px 50px #153a2e20; }
 }
 
+.walkin-details summary { min-height: 48px; list-style: none; }
+.walkin-details summary::-webkit-details-marker { display: none; }
+.walkin-details[open] summary > svg:last-child { transform: rotate(180deg); }
+.handheld-frame > header button, .handheld-frame .w-6.h-6 { min-width: 40px; }
+.handheld-frame > header .font-mono { white-space: nowrap; overflow: hidden; }
+.handheld-frame nav button[aria-current] { background: #e4f3e9; border-radius: 12px; }
+.handheld-frame nav { padding-inline: 6px; }
+.handheld-frame form > div { min-width: 0; }
+.handheld-frame button:disabled, .register-bill button:disabled { opacity: .58; cursor: not-allowed; }
+.register-bill button[aria-label] { min-width: 32px; min-height: 32px; }
+@media(max-width: 375px) {
+  .handheld-frame > header { padding-inline: 10px; }
+  .handheld-frame > header img { display:none; }
+}
+@media(max-height: 490px) {
+  .handheld-frame { height: auto; min-height: calc(100dvh - 64px); }
+  .handheld-frame > nav { position: sticky; bottom: 0; }
+}

@@ -38,65 +38,79 @@ export const Product3DViewer: React.FC<{ product: Product }> = ({ product }) => 
     viewMode === '3d' && product.model3dUrl ? product.model3dUrl : gallery[activeIdx] ?? product.imageUrl;
 
   function stepPhoto(delta: number) {
+    setZoom(1);
     setViewMode('photos');
     setActiveIdx((prev) => (prev + delta + gallery.length) % gallery.length);
   }
 
   return (
-    <div className="space-y-3">
+    <div className="product-gallery space-y-3"
+      onKeyDown={event => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+          event.preventDefault();
+          const delta = event.key === 'ArrowRight' ? 1 : -1;
+          stepPhoto(delta);
+          const thumbnails = event.currentTarget.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
+          if (Array.from(thumbnails).includes(event.target as HTMLButtonElement)) {
+            thumbnails[(activeIdx + delta + gallery.length) % gallery.length]?.focus();
+          }
+        }
+      }}>
       {/* Main Studio Photo / Uploaded 3D Viewer */}
       <div className="relative rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden">
-        <div className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-slate-900/85 text-white px-3 py-1 text-[11px] font-semibold">
-          {viewMode === '3d' ? (
-            <>
-              <Box className="w-3.5 h-3.5 text-emerald-400" />
-              Uploaded 3D Visualized View
-            </>
-          ) : (
-            <>
-              <Images className="w-3.5 h-3.5 text-emerald-400" />
-              Photo {activeIdx + 1} of {gallery.length}
-            </>
-          )}
-        </div>
+        <div className="photo-tools">
+          <div aria-live="polite" aria-atomic="true" className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/85 text-white px-3 py-1 text-[11px] font-semibold">
+            {viewMode === '3d' ? (
+              <>
+                <Box className="w-3.5 h-3.5 text-emerald-400" />
+                3D preview
+              </>
+            ) : (
+              <>
+                <Images className="w-3.5 h-3.5 text-emerald-400" />
+                Photo {activeIdx + 1} of {gallery.length}
+              </>
+            )}
+          </div>
 
-        <div className="absolute top-3 right-3 z-10 flex items-center gap-1">
-          {hasUploaded3d && (
+          <div className="flex items-center gap-1">
+            {hasUploaded3d && (
+              <button
+                type="button"
+                onClick={() => setViewMode((m) => (m === '3d' ? 'photos' : '3d'))}
+                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold shadow-xs cursor-pointer flex items-center gap-1 ${
+                  viewMode === '3d'
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-white/95 text-slate-800 border-slate-200 hover:bg-white'
+                }`}
+              >
+                <Box className="w-3.5 h-3.5" />
+                {viewMode === '3d' ? 'Photos' : '3D View'}
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setViewMode((m) => (m === '3d' ? 'photos' : '3d'))}
-              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold shadow-xs cursor-pointer flex items-center gap-1 ${
-                viewMode === '3d'
-                  ? 'bg-emerald-700 text-white border-emerald-700'
-                  : 'bg-white/95 text-slate-800 border-slate-200 hover:bg-white'
-              }`}
+              onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.25).toFixed(2))))}
+              aria-label="Zoom in" disabled={zoom >= 2.2}
+              className="p-2 rounded-lg bg-white/95 border border-slate-200 text-slate-700 hover:bg-white shadow-xs cursor-pointer"
             >
-              <Box className="w-3.5 h-3.5" />
-              {viewMode === '3d' ? 'Back to 4 Photos' : '3D View'}
+              <ZoomIn className="w-3.5 h-3.5" />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.25).toFixed(2))))}
-            title="Zoom in"
-            className="p-2 rounded-lg bg-white/95 border border-slate-200 text-slate-700 hover:bg-white shadow-xs cursor-pointer"
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
-            title="Zoom out"
-            className="p-2 rounded-lg bg-white/95 border border-slate-200 text-slate-700 hover:bg-white shadow-xs cursor-pointer"
-          >
-            <ZoomOut className="w-3.5 h-3.5" />
-          </button>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
+              aria-label="Zoom out" disabled={zoom <= 1}
+              className="p-2 rounded-lg bg-white/95 border border-slate-200 text-slate-700 hover:bg-white shadow-xs cursor-pointer"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
-
         <div className="relative h-[230px] sm:h-[300px] md:h-[320px] flex items-center justify-center bg-white overflow-hidden">
           <img
             src={currentUrl}
-            alt={`${product.name} — view ${activeIdx + 1}`}
+            alt={`${product.name} — ${viewMode === '3d' ? '3D preview' : 'view ' + (activeIdx + 1)}`}
             className="w-full h-full object-contain transition-transform duration-200 select-none"
             style={{ transform: `scale(${zoom})` }}
           />
@@ -120,23 +134,8 @@ export const Product3DViewer: React.FC<{ product: Product }> = ({ product }) => 
         </div>
       </div>
 
-      {/* 4 Different Real Product Images Selector */}
       <div>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-            Product Gallery (4 Original Photos)
-          </span>
-          {hasUploaded3d && (
-            <button
-              type="button"
-              onClick={() => setViewMode('3d')}
-              className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
-            >
-              View Uploaded 3D Asset
-            </button>
-          )}
-        </div>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-4 gap-2" role="group" aria-label="Product photos">
           {gallery.map((imgSrc, idx) => {
             const active = viewMode === 'photos' && activeIdx === idx;
             return (
@@ -148,6 +147,7 @@ export const Product3DViewer: React.FC<{ product: Product }> = ({ product }) => 
                   setActiveIdx(idx);
                   setZoom(1);
                 }}
+                aria-pressed={active}
                 aria-label={`View photo ${idx + 1} of ${product.name}`}
                 className={`rounded-xl border p-1 bg-white text-center transition cursor-pointer overflow-hidden ${
                   active
@@ -161,9 +161,6 @@ export const Product3DViewer: React.FC<{ product: Product }> = ({ product }) => 
                     alt={`${product.name} gallery ${idx + 1}`}
                     className="w-full h-full object-cover"
                   />
-                </div>
-                <div className="text-[10px] font-bold uppercase text-slate-700 mt-1">
-                  Photo {idx + 1}
                 </div>
               </button>
             );

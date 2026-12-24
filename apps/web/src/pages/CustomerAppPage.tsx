@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import './surfaces.css';
+import { useSearchParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   CheckCircle2,
   Grid,
@@ -36,7 +38,12 @@ type AppTab = 'home' | 'browse' | 'cart' | 'track' | 'wallet';
 export const CustomerAppPage: React.FC = () => {
   const { stores, activeStore, products, categories: storeCategories, setActiveStoreId, refreshProducts } = useStore();
   const { customerSession, logoutRole } = useAuth();
-  const [showSplash, setShowSplash] = useState(true);
+  const [params, setParams] = useSearchParams();
+  const bill = params.get('track');
+  const [showSplash, setShowSplash] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [query, setQuery] = useState('');
+  const feedRequest = useRef(0);
   const [tab, setTab] = useState<AppTab>('home');
   const [browseCategory, setBrowseCategory] = useState('All');
   const [cart, setCart] = useState<Array<{ product: Product; qty: number }>>([]);
@@ -56,6 +63,15 @@ export const CustomerAppPage: React.FC = () => {
   const [placing, setPlacing] = useState(false);
 
   useEffect(() => {
+    if (!bill) return;
+    let cancelled = false;
+    api.getOrder(encodeURIComponent(bill)).then(({ order }) => {
+      if (!cancelled) setPrintOrder(order);
+    }).catch(() => { if (!cancelled) setNotice('This receipt is unavailable. Check the QR code on your bill.'); });
+    return () => { cancelled = true; };
+  }, [bill]);
+
+  useEffect(() => {
     if (customerSession) {
       setCustomerName(customerSession.user.name);
       setCustomerPhone(customerSession.user.phone);
@@ -63,26 +79,33 @@ export const CustomerAppPage: React.FC = () => {
   }, [customerSession]);
 
   async function refreshCustomerFeed(storeId: string) {
+    const request = ++feedRequest.current;
+    if (!customerSession) return;
     const [o, d] = await Promise.all([
       api.getOrders(storeId),
       api.getDeliveries({ storeId }),
     ]);
-    setOrders(o.orders);
-    setDeliveries(d.deliveries);
-    if (d.deliveries[0]) {
-      setActiveDelivery((prev) =>
-        prev ? d.deliveries.find((x) => x.id === prev.id) ?? d.deliveries[0] : d.deliveries[0]
-      );
-    } else {
-      setActiveDelivery(null);
-    }
+    if (feedRequest.current !== request) return;
+    // The feeds are store-wide. Show only the signed-in customer's bills and their deliveries.
+    const phone = customerSession.user.phone.replace(/\D/g, '');
+    const mine = o.orders.filter(order => phone && order.customerPhone.replace(/\D/g, '') === phone);
+    const orderIds = new Set(mine.map(order => order.id));
+    const trips = d.deliveries.filter(trip => orderIds.has(trip.orderId));
+    setOrders(mine);
+    setDeliveries(trips);
+    setActiveDelivery(prev => trips.find(trip => trip.id === prev?.id) ?? trips[0] ?? null);
   }
 
   useEffect(() => {
+    setOrders([]);
+    setDeliveries([]);
+    setActiveDelivery(null);
+    setNotice('');
     if (activeStore) {
-      refreshCustomerFeed(activeStore.id).catch(() => {});
+      refreshCustomerFeed(activeStore.id).catch(() => setNotice('Could not refresh recent orders.'));
     }
-  }, [activeStore]);
+    return () => { feedRequest.current++; };
+  }, [activeStore?.id, customerSession?.user.id]);
 
   useRealtimeChannel(
     [
@@ -105,8 +128,9 @@ export const CustomerAppPage: React.FC = () => {
   }, [storeCategories, products]);
 
   const browseProducts = useMemo(
-    () => (browseCategory === 'All' ? products : products.filter((p) => p.category === browseCategory)),
-    [products, browseCategory]
+    () => products.filter(p => (browseCategory === 'All' || p.category === browseCategory) &&
+      [p.name, p.category, p.sku].some(text => text.toLowerCase().includes(query.trim().toLowerCase()))),
+    [products, browseCategory, query]
   );
 
   const cartSummary = useMemo(() => {
@@ -126,6 +150,7 @@ export const CustomerAppPage: React.FC = () => {
   }, [cart]);
 
   function applyAddItem(p: Product, addQty = 1) {
+    if (p.stockQty <= 0 || p.storeId !== activeStore?.id) return;
     setCart((prev) => {
       const idx = prev.findIndex((i) => i.product.id === p.id);
       if (idx >= 0) {
@@ -154,7 +179,13 @@ export const CustomerAppPage: React.FC = () => {
       setAuthModalOpen(true);
       return;
     }
+    if (!customerName.trim() || !customerPhone.trim() || !address.trim()) {
+      setNotice('Enter your name, phone and delivery address.');
+      return;
+    }
+    setNotice('');
     setPlacing(true);
+    let placed = false;
     try {
       const { deliveryId } = await api.createOrder({
         storeId: activeStore.id,
@@ -169,13 +200,17 @@ export const CustomerAppPage: React.FC = () => {
         deliveryFee: 35,
         items: cart.map((c) => ({ productId: c.product.id, qty: c.qty })),
       });
+      placed = true;
       setCart([]);
+      setTab('track');
       await Promise.all([refreshProducts(), refreshCustomerFeed(activeStore.id)]);
       if (deliveryId) {
         const { delivery } = await api.getDelivery(deliveryId);
         setActiveDelivery(delivery);
       }
-      setTab('track');
+    } catch (error) {
+      setNotice(placed ? 'Order placed. Tracking is temporarily unavailable.' :
+        error instanceof Error ? error.message : 'Could not place this order. Please try again.');
     } finally {
       setPlacing(false);
     }
@@ -185,7 +220,7 @@ export const CustomerAppPage: React.FC = () => {
   const cur = activeStore.currencySymbol || '₹';
 
   return (
-    <div className="min-h-dvh bg-slate-900 py-2 px-1.5 sm:py-4 sm:px-4 flex flex-col items-center">
+    <div className="customer-shop">
       {showSplash && (
         <SplashScreen
           variant="customer"
@@ -196,22 +231,25 @@ export const CustomerAppPage: React.FC = () => {
       )}
 
       {/* Mobile Device Viewport Shell */}
-      <div className="w-full max-w-[430px] bg-slate-50 rounded-2xl sm:rounded-[34px] shadow-2xl border sm:border-[6px] border-slate-800 overflow-hidden flex flex-col min-h-[calc(100dvh-8.5rem)] sm:min-h-[700px] sm:max-h-[min(860px,calc(100dvh-5rem))] relative">
+      <div className="customer-phone">
         {/* App Header */}
         <header className="bg-emerald-800 text-white px-4 pt-4 pb-3 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandMark variant="customer" size={34} />
             <div className="min-w-0">
               <div className="text-[10px] font-mono uppercase tracking-widest text-emerald-200">
-                Aurelia Shop App
+                Aurelia Shop
               </div>
               <select
                 value={activeStore.id}
                 onChange={(e) => {
                   setActiveStoreId(e.target.value);
+                  setBrowseCategory('All');
+                  setQuery('');
+                  setPendingAdd(null);
                   setCart([]);
                 }}
-                aria-label="Customer App Store"
+                aria-label="Customer App Store" disabled={placing}
                 className="bg-transparent font-heading font-bold text-sm text-white focus:outline-none truncate max-w-[170px]"
               >
                 {stores.map((s) => (
@@ -229,6 +267,7 @@ export const CustomerAppPage: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setCart([]);
+                  setAddress('');
                   logoutRole('customer');
                 }}
                 title="Sign Out"
@@ -259,13 +298,15 @@ export const CustomerAppPage: React.FC = () => {
         </header>
 
         {/* Scrollable Screen Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div key={tab} className="shop-screen flex-1 overflow-y-auto p-4 space-y-4">
+          {notice && <div role="alert" className="rounded-xl bg-rose-50 text-rose-900 p-3 text-sm">{notice}</div>}
           {tab === 'home' && (
             <>
-              <div className="rounded-2xl bg-gradient-to-br from-emerald-700 to-teal-900 text-white p-4">
+              <div className="shop-welcome">
+                {products[0] && <img src={products[0].imageUrl} alt="" />}
                 <div className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-white/15 px-2 py-0.5 rounded-full">
                   <Sparkles className="w-3 h-3 text-amber-300" />
-                  {customerSession ? `Hi, ${customerSession.user.name}` : 'Live Storefront Sync'}
+                  {customerSession ? `Hi, ${customerSession.user.name}` : activeStore.city}
                 </div>
                 <h2 className="font-heading text-xl font-bold mt-2">{activeStore.name}</h2>
                 <p className="text-xs text-emerald-100 mt-1">{activeStore.tagline}</p>
@@ -275,22 +316,22 @@ export const CustomerAppPage: React.FC = () => {
                     onClick={() => setTab('browse')}
                     className="px-3.5 py-2 rounded-xl bg-white text-emerald-900 text-xs font-bold cursor-pointer"
                   >
-                    Shop Catalog
+                    Shop all
                   </button>
                   <button
                     type="button"
                     onClick={() => setTab('track')}
                     className="px-3.5 py-2 rounded-xl bg-orange-600 text-white text-xs font-bold cursor-pointer"
                   >
-                    Live GPS Track
+                    Track order
                   </button>
                 </div>
               </div>
 
-              {activeDelivery && (
-                <div
+              {activeDelivery && activeDelivery.status !== 'DELIVERED' && (
+                <button
                   onClick={() => setTab('track')}
-                  className="rounded-2xl bg-white border border-orange-200 p-3.5 shadow-xs cursor-pointer"
+                  className="w-full text-left rounded-2xl bg-white border border-orange-200 p-3.5 shadow-xs cursor-pointer"
                 >
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-orange-700 flex items-center gap-1">
@@ -305,12 +346,12 @@ export const CustomerAppPage: React.FC = () => {
                     {activeDelivery.orderNumber} · Driver {activeDelivery.driverName} (OTP:{' '}
                     <span className="font-mono font-bold">{activeDelivery.otpCode}</span>)
                   </div>
-                </div>
+                </button>
               )}
 
               <div>
                 <h3 className="font-heading font-bold text-sm text-slate-900 mb-2">
-                  Tap Any Item for 4-Photo Gallery
+                  Featured products
                 </h3>
                 <div className="grid grid-cols-2 gap-3">
                   {products.slice(0, 6).map((p) => (
@@ -344,10 +385,12 @@ export const CustomerAppPage: React.FC = () => {
                         </span>
                         <button
                           type="button"
+                          aria-label={p.stockQty > 0 ? 'Add ' + p.name : p.name + ' sold out'}
+                          disabled={p.stockQty <= 0}
                           onClick={() => addItem(p)}
                           className="p-1.5 rounded-lg bg-emerald-700 text-white cursor-pointer"
                         >
-                          <Plus className="w-3.5 h-3.5" />
+                          {p.stockQty > 0 ? <Plus className="w-4 h-4" /> : 'Sold out'}
                         </button>
                       </div>
                     </div>
@@ -359,14 +402,16 @@ export const CustomerAppPage: React.FC = () => {
 
           {tab === 'browse' && (
             <div className="space-y-3">
-              <h2 className="font-heading font-bold text-base">Full Store Catalog (Tap for 4 Photos)</h2>
-              <div className="flex flex-wrap gap-1.5 pb-1">
+              <h2 className="font-heading font-bold text-base">Shop products</h2>
+              <input type="search" className="w-full rounded-xl px-3 border border-slate-300" value={query}
+                placeholder="Search names, categories or SKUs" aria-label="Search products" onChange={e => setQuery(e.target.value)}/>
+              <div className="flex overflow-x-auto gap-2 p-1 custom-scrollbar">
                 {browseCategories.map((cat) => (
                   <button
                     key={cat}
                     type="button"
-                    onClick={() => setBrowseCategory(cat)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                    aria-pressed={browseCategory === cat} onClick={() => setBrowseCategory(cat)}
+                    className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
                       browseCategory === cat
                         ? 'bg-emerald-700 text-white'
                         : 'bg-white border border-slate-200 text-slate-700'
@@ -376,6 +421,7 @@ export const CustomerAppPage: React.FC = () => {
                   </button>
                 ))}
               </div>
+              {!browseProducts.length && <p className="text-sm text-slate-600">No matching products in this category.</p>}
               {browseProducts.map((p) => (
                 <div
                   key={p.id}
@@ -392,7 +438,7 @@ export const CustomerAppPage: React.FC = () => {
                       className="w-16 h-14 rounded-lg object-cover shrink-0"
                     />
                     <div className="min-w-0">
-                      <div className="font-semibold text-xs text-slate-900 truncate">{p.name}</div>
+                      <div className="font-semibold text-xs text-slate-900 line-clamp-2">{p.name}</div>
                       <div className="text-[11px] text-slate-500">
                         {p.category} · 4 Photos
                       </div>
@@ -403,10 +449,12 @@ export const CustomerAppPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
+                    aria-label={p.stockQty > 0 ? 'Add ' + p.name : p.name + ' sold out'}
+                    disabled={p.stockQty <= 0}
                     onClick={() => addItem(p)}
                     className="px-3 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold cursor-pointer shrink-0"
                   >
-                    Add
+                    {p.stockQty > 0 ? 'Add' : 'Sold out'}
                   </button>
                 </div>
               ))}
@@ -415,11 +463,11 @@ export const CustomerAppPage: React.FC = () => {
 
           {tab === 'cart' && (
             <div className="space-y-4">
-              <h2 className="font-heading font-bold text-base">Mobile Checkout & Payment</h2>
+              <h2 className="font-heading font-bold text-base">Your cart</h2>
               {cart.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
                   <ShoppingBag className="w-8 h-8 mx-auto mb-2 opacity-60" />
-                  Cart is empty. Add items from Shop!
+                  <button onClick={() => setTab('browse')} className="text-emerald-800 underline">Your cart is empty. Browse products</button>
                 </div>
               ) : (
                 <>
@@ -435,6 +483,7 @@ export const CustomerAppPage: React.FC = () => {
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
+                            aria-label={'Decrease ' + c.product.name}
                             onClick={() =>
                               setCart((prev) =>
                                 prev
@@ -451,6 +500,7 @@ export const CustomerAppPage: React.FC = () => {
                           <span className="font-mono font-bold px-1">{c.qty}</span>
                           <button
                             type="button"
+                            aria-label={'Increase ' + c.product.name} disabled={c.qty >= c.product.stockQty}
                             onClick={() => addItem(c.product)}
                             className="p-1.5 rounded bg-slate-100 cursor-pointer"
                           >
@@ -462,30 +512,34 @@ export const CustomerAppPage: React.FC = () => {
                   </div>
 
                   <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2.5 text-xs">
-                    <input
-                      value={customerName}
+                    <label htmlFor="mobile-name" className="block font-semibold">Recipient name</label>
+                    <input id="mobile-name"
+                      aria-label="Name" autoComplete="name" value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300"
                       placeholder="Your Name"
                     />
-                    <input
-                      value={customerPhone}
+                    <label htmlFor="mobile-phone" className="block font-semibold">Phone</label>
+                    <input id="mobile-phone"
+                      type="tel" aria-label="Phone" autoComplete="tel" value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300"
                       placeholder="Phone"
                     />
-                    <input
-                      value={address}
+                    <label htmlFor="mobile-address" className="block font-semibold">Delivery address</label>
+                    <input id="mobile-address"
+                      aria-label="Delivery address" autoComplete="street-address" value={address}
                       onChange={(e) => setAddress(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300"
                       placeholder="Delivery Address"
                     />
+                    <p className="font-semibold">Payment method</p>
                     <div className="grid grid-cols-3 gap-1.5">
                       {(['UPI', 'CARD', 'COD'] as const).map((m) => (
                         <button
                           key={m}
                           type="button"
-                          onClick={() => setPaymentMethod(m)}
+                          aria-pressed={paymentMethod === m} onClick={() => setPaymentMethod(m)}
                           className={`py-2 rounded-lg font-bold border cursor-pointer ${
                             paymentMethod === m
                               ? 'bg-emerald-700 text-white border-emerald-700'
@@ -497,7 +551,7 @@ export const CustomerAppPage: React.FC = () => {
                       ))}
                     </div>
                     <div className="flex justify-between font-bold text-sm pt-2">
-                      <span>Total Payable (incl. delivery):</span>
+                      <span>Total with delivery</span>
                       <span className="font-mono text-emerald-800">
                         {formatMoney(cartSummary.total, cur)}
                       </span>
@@ -519,10 +573,10 @@ export const CustomerAppPage: React.FC = () => {
           {tab === 'track' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="font-heading font-bold text-base">Live GPS Delivery Tracker</h2>
+                <h2 className="font-heading font-bold text-base">Delivery tracking</h2>
                 {deliveries.length > 1 && (
                   <select
-                    value={activeDelivery?.id ?? ''}
+                    aria-label="Select delivery" value={activeDelivery?.id ?? ''}
                     onChange={(e) =>
                       setActiveDelivery(deliveries.find((d) => d.id === e.target.value) ?? null)
                     }
@@ -567,7 +621,7 @@ export const CustomerAppPage: React.FC = () => {
                 </>
               ) : (
                 <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
-                  No active delivery for this store. Place an order in Cart to start live GPS tracking.
+                  {customerSession ? 'No deliveries for this store.' : <button className="underline text-emerald-800" onClick={() => setAuthModalOpen(true)}>Sign in to track your orders</button>}
                 </div>
               )}
             </div>
@@ -580,10 +634,10 @@ export const CustomerAppPage: React.FC = () => {
                   <div className="text-[10px] font-mono text-emerald-300 uppercase">
                     {customerSession ? 'Signed-In Customer' : 'Guest Session'}
                   </div>
-                  <div className="font-heading text-lg font-bold">{customerName}</div>
+                  <div className="font-heading text-lg font-bold">{customerSession?.user.name ?? 'Welcome to Aurelia'}</div>
                   <div className="text-xs text-slate-300 mt-1 flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    {customerSession?.user.loyaltyPoints ?? 420} Loyalty Points
+                    {customerSession ? (customerSession.user.loyaltyPoints ?? 0) + ' loyalty points' : 'Access your orders and receipts'}
                   </div>
                   <div className="mt-2">
                     {customerSession ? (
@@ -591,6 +645,7 @@ export const CustomerAppPage: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setCart([]);
+                          setAddress('');
                           logoutRole('customer');
                         }}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/20 text-red-200 text-[11px] font-bold cursor-pointer"
@@ -610,12 +665,13 @@ export const CustomerAppPage: React.FC = () => {
                     )}
                   </div>
                 </div>
-                <QrSvg value={`AURELIA-LOYALTY:${customerPhone}`} size={68} />
+                {customerSession && <QrSvg value={`AURELIA-LOYALTY:${customerSession.user.phone}`} size={68} />}
               </div>
 
               <div>
                 <h3 className="font-heading font-bold text-sm mb-2">Digital Bills & Receipts</h3>
                 <div className="space-y-2">
+                  {!orders.length && <p className="text-sm text-slate-600">No receipts to display.</p>}
                   {orders.slice(0, 6).map((ord) => (
                     <div
                       key={ord.id}
@@ -660,7 +716,7 @@ export const CustomerAppPage: React.FC = () => {
             <button
               key={item.id}
               type="button"
-              onClick={() => setTab(item.id)}
+              aria-current={tab===item.id ? 'page' : undefined} onClick={() => setTab(item.id)}
               className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-bold transition cursor-pointer ${
                 tab === item.id ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500 hover:text-slate-800'
               }`}
@@ -675,8 +731,11 @@ export const CustomerAppPage: React.FC = () => {
       {printOrder && (
         <PrintBillModal
           order={printOrder}
-          store={activeStore}
-          onClose={() => setPrintOrder(null)}
+          store={stores.find(store => store.id === printOrder.storeId) ?? activeStore}
+          onClose={() => {
+            setPrintOrder(null);
+            if (bill) setParams({}, {replace:true});
+          }}
         />
       )}
 
@@ -701,6 +760,7 @@ export const CustomerAppPage: React.FC = () => {
             setAuthPrompt(null);
           }}
           onClose={() => {
+            setPendingAdd(null);
             setAuthModalOpen(false);
             setAuthPrompt(null);
           }}

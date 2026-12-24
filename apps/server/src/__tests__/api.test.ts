@@ -11,7 +11,11 @@ let tmpDir = '';
 
 beforeAll(async () => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aurelia-test-'));
+  const webDistDir = path.join(tmpDir, 'web');
+  fs.mkdirSync(webDistDir);
+  fs.writeFileSync(path.join(webDistDir, 'index.html'), '<title>AureliaPOS</title>');
   const instance = createAureliaApp({
+    webDistDir,
     dbPath: ':memory:',
     uploadsDir: path.join(tmpDir, 'uploads'),
   });
@@ -35,6 +39,15 @@ afterAll(async () => {
 });
 
 describe('AureliaPOS End-to-End API Integration', () => {
+  it('serves a revalidated SPA entry for storefront and staff deep links, without masking API errors', async () => {
+    for (const route of ['/', '/pos', '/erp', '/mobile-pos', '/delivery-app', '/customer-app']) {
+      const page = await fetch(baseUrl + route);
+      expect(page.headers.get('cache-control')).toBe('no-cache');
+      expect(await page.text()).toContain('<title>AureliaPOS</title>');
+    }
+    expect((await fetch(baseUrl + '/api/missing')).status).toBe(404);
+  });
+
   it('seeds 5 distinct retail stores and 50+ products', async () => {
     const res = await fetch(`${baseUrl}/api/stores`);
     expect(res.status).toBe(200);

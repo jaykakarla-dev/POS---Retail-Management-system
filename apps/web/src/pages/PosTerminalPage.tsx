@@ -64,6 +64,7 @@ interface PosLine {
 interface HeldBill {
   id: string;
   label: string;
+  customerId: string | null;
   customerName: string;
   customerPhone: string;
   customerGstin: string;
@@ -98,6 +99,8 @@ const Register: React.FC = () => {
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [lines, setLines] = useState<PosLine[]>([]);
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [savingCustomer, setSavingCustomer] = useState(false);
   const [customerName, setCustomerName] = useState('Walk-in Customer');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerGstin, setCustomerGstin] = useState('');
@@ -361,7 +364,11 @@ const Register: React.FC = () => {
 
   function loadLongSupermarketDemoCart() {
     setJustCompletedOrder(null);
-    const sample = products.slice(0, Math.min(22, products.length));
+    const sample = products.filter(p => p.stockQty > 0).slice(0, 22);
+    setCustomerId(null);
+    setCustomerGstin('');
+    setCartDiscount(0);
+    setRequiresDelivery(false);
     setLines(
       sample.map((p, idx) => ({
         product: p,
@@ -379,7 +386,7 @@ const Register: React.FC = () => {
       {
         id: `hold-${Date.now()}`,
         label: `Parked #${prev.length + 1} (${lines.length} items)`,
-        customerName, customerPhone, customerGstin,
+        customerId, customerName, customerPhone, customerGstin,
         cartDiscount, requiresDelivery, deliveryAddress,
         lines,
         savedAt: new Date().toLocaleTimeString('en-IN'),
@@ -388,6 +395,7 @@ const Register: React.FC = () => {
     ]);
     setLines([]);
     setCartDiscount(0);
+    setCustomerId(null);
     setCustomerName('Walk-in Customer');
     setCustomerPhone('');
     setCustomerGstin('');
@@ -403,6 +411,7 @@ const Register: React.FC = () => {
     setCartDiscount(hb.cartDiscount);
     setDeliveryAddress(hb.deliveryAddress);
     setRequiresDelivery(hb.requiresDelivery);
+    setCustomerId(hb.customerId);
     setCustomerName(hb.customerName);
     setHeldBills((prev) => prev.filter((x) => x.id !== hb.id));
   }
@@ -442,6 +451,7 @@ const Register: React.FC = () => {
       const { order } = await api.createOrder({
         storeId: activeStore.id,
         channel: 'POS',
+        customerId,
         customerName,
         customerPhone,
         customerGstin: customerGstin || null,
@@ -466,6 +476,12 @@ const Register: React.FC = () => {
       setJustCompletedOrder(order);
       setLines([]);
       setCartDiscount(0);
+      setCustomerId(null);
+      setCustomerName('Walk-in Customer');
+      setCustomerPhone('');
+      setCustomerGstin('');
+      setRequiresDelivery(false);
+      setDeliveryAddress('');
       setPayModalOpen(false);
       setPrintOrder(order);
       await refreshProducts();
@@ -735,10 +751,15 @@ const Register: React.FC = () => {
 
             <div className="flex items-center gap-1.5">
               <select
-                value=""
+                value={customerId ?? ''}
                 onChange={(e) => {
                   const found = savedCustomers.find((c) => c.id === e.target.value);
-                  if (found) {
+                  setCustomerId(found?.id ?? null);
+                  if (!found) {
+                    setCustomerName('Walk-in Customer');
+                    setCustomerPhone('');
+                    setCustomerGstin('');
+                  } else {
                     setCustomerName(found.name);
                     setCustomerPhone(found.phone);
                     setCustomerGstin(found.gstin ?? '');
@@ -757,17 +778,27 @@ const Register: React.FC = () => {
               <button
                 type="button"
                 onClick={async () => {
-                  if (!activeStore || !customerName.trim()) return;
-                  const { customer } = await api.createCustomer({
-                    storeId: activeStore.id,
-                    name: customerName.trim(),
-                    phone: customerPhone.trim(),
-                    gstin: customerGstin.trim() || null,
-                  });
-                  setSavedCustomers((prev) => [customer, ...prev]);
-                  setCustomerSavedNotice(`Saved "${customer.name}" to customer records!`);
-                  window.setTimeout(() => setCustomerSavedNotice(null), 2500);
+                  if (!customerName.trim() || savingCustomer) return;
+                  setSavingCustomer(true);
+                  setErrorMsg(null);
+                  try {
+                    const { customer } = await api.createCustomer({
+                      storeId: activeStore.id,
+                      name: customerName.trim(),
+                      phone: customerPhone.trim() || undefined,
+                      gstin: customerGstin.trim() || null,
+                    });
+                    setSavedCustomers((prev) => [customer, ...prev.filter(c => c.id !== customer.id)]);
+                    setCustomerId(customer.id);
+                    setCustomerSavedNotice(`Saved "${customer.name}" to customer records!`);
+                    window.setTimeout(() => setCustomerSavedNotice(null), 2500);
+                  } catch (error) {
+                    setErrorMsg(error instanceof Error ? error.message : 'Could not save customer.');
+                  } finally {
+                    setSavingCustomer(false);
+                  }
                 }}
+                disabled={savingCustomer || !customerName.trim() || !!customerId}
                 title="Save walk-in customer (phone optional)"
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer shrink-0"
               >
@@ -783,21 +814,21 @@ const Register: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input
                 value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
+                onChange={(e) => { setCustomerId(null); setCustomerName(e.target.value); }}
                 placeholder="Customer Name"
                 aria-label="Customer Name"
                 className="min-w-0 w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
               />
               <input
                 value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
+                onChange={(e) => { setCustomerId(null); setCustomerPhone(e.target.value); }}
                 placeholder="Mobile (optional)"
                 aria-label="Customer Phone"
                 className="min-w-0 w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
               />
               <input
                 value={customerGstin}
-                onChange={(e) => setCustomerGstin(e.target.value)}
+                onChange={(e) => { setCustomerId(null); setCustomerGstin(e.target.value); }}
                 placeholder="B2B GSTIN (opt)"
                 aria-label="Customer GSTIN"
                 className="min-w-0 w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-mono"
@@ -883,6 +914,7 @@ const Register: React.FC = () => {
                                 .filter((x) => x.qty > 0)
                             )
                           }
+                          aria-label={`Decrease ${line.product.name}`}
                           className="p-1.5 hover:bg-slate-200 rounded-l-lg cursor-pointer"
                         >
                           <Minus className="w-3 h-3" />
@@ -891,6 +923,7 @@ const Register: React.FC = () => {
                           type="number"
                           step="0.25"
                           min="0.25"
+                          aria-label={`Quantity of ${line.product.name}`}
                           value={line.qty}
                           onChange={(e) => {
                             const val = Math.max(0.25, Math.min(line.product.stockQty, Number(e.target.value) || 1));
@@ -911,6 +944,8 @@ const Register: React.FC = () => {
                               )
                             )
                           }
+                          aria-label={`Increase ${line.product.name}`}
+                          disabled={line.qty >= line.product.stockQty}
                           className="p-1.5 hover:bg-slate-200 rounded-r-lg cursor-pointer"
                         >
                           <Plus className="w-3 h-3" />
@@ -937,6 +972,7 @@ const Register: React.FC = () => {
                         <input
                           type="number"
                           min="0"
+                          aria-label={`Discount for ${line.product.name}`}
                           value={line.discountAmt}
                           onChange={(e) =>
                             setLines((prev) =>
@@ -970,6 +1006,7 @@ const Register: React.FC = () => {
               <input
                 type="number"
                 min="0"
+                aria-label="Extra bill discount"
                 value={cartDiscount}
                 onChange={(e) => setCartDiscount(Math.max(0, Number(e.target.value) || 0))}
                 className="w-20 px-2 py-1 rounded border border-slate-300 bg-white font-mono text-right text-xs"

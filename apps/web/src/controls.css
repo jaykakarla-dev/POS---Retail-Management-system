@@ -1,0 +1,95 @@
+/* Shared relief and focus states for the retail surfaces. Receipts stay flat. */
+@media screen {
+  .retail-workspace {
+    --raised: -3px -3px 8px #ffffffdc, 3px 4px 9px #17463720, inset 0 1px 1px #ffffff75;
+    --pressed: inset 2px 3px 6px #173f3321, inset -3px -3px 7px #ffffffde;
+    --action: 0 4px 9px #143f3224, inset 0 1px 2px #ffffff50, inset 0 -2px 2px #001a1021;
+    --focus-color: #007650;
+  }
+  .retail-workspace :is(.utility,.erp-mast,.register-tools,.rider-device,.customer-phone>header,.feature) {
+    --raised: -2px -2px 6px #ffffff0e, 3px 4px 8px #061f1a42, inset 0 1px 1px #ffffff22;
+    --pressed: inset 2px 3px 6px #00100c69, inset -2px -2px 6px #ffffff12;
+    --focus-color: #adf9ca;
+  }
+  .retail-workspace :is(input:not([type=checkbox],[type=radio],[type=file],[type=color],[type=range],[type=hidden]),select,textarea,.find-products) {
+    border-radius: 12px;
+    box-shadow: var(--pressed);
+    border: 1px solid #bdcfc6;
+    background-color: #f1f6f3;
+    color: #19382f;
+    transition: box-shadow .18s, border-color .18s, background-color .18s;
+  }
+  .retail-workspace :is(select,textarea,input):hover { border-color: #7c9f91; }
+  .retail-workspace :is(select,textarea,input):focus-visible,.retail-workspace .find-products:focus-within {
+    border-color: var(--focus-color);
+    box-shadow: var(--pressed),0 0 0 4px #149f701b;
+  }
+  .retail-workspace :is(.utility,.erp-actions,.register-tools,.customer-phone>header,.rider-device,.handheld-register header) :is(input,select,textarea) {
+    color: white;
+    border-color: #ffffff52;
+    background-color: #17493e;
+    box-shadow: inset 2px 3px 6px #00100c5c, inset -2px -2px 6px #ffffff15;
+    color-scheme: dark;
+  }
+  .retail-workspace select option { background: white; color: #19382f; }
+  .retail-workspace .utility select { height: 32px; padding-inline: 10px 26px; border-radius: 9px; }
+  .retail-workspace .utility label svg:last-child { right: 7px; }
+  .retail-workspace .find-products input[type=search] { background: transparent; box-shadow: none; border: none; }
+  .retail-workspace :is(input,textarea)::placeholder { color: #5b7068; opacity: 1; }
+  .retail-workspace .rider-device input::placeholder { color: #c0d6cc; }
+  .retail-workspace :is(input,select,textarea):is(:user-invalid,[aria-invalid=true]) {
+    border-color: #b72632; outline: 2px solid #b72632; outline-offset: 1px;
+  }
+  .retail-workspace :is(button[class*="rounded-"][class*="bg-"],.auth-demo button,.category-strip button,.browse,.basket,.feature-copy button,.erp-heading button,.app-toggle>button,.erp-metric,.register-filters button,.register-product) {
+    box-shadow: var(--raised);
+  }
+  .retail-workspace :is(button.bg-emerald-700,button.bg-emerald-600,button.bg-slate-900,button.bg-orange-600,.basket,.feature-copy button,.erp-heading button,.auth-form button[type=submit],.browse[aria-expanded=true],.category-strip button[aria-pressed=true]) {
+    box-shadow: var(--action);
+  }
+  .retail-workspace button:enabled:is(.bg-emerald-600,.bg-orange-600).text-white { background-color: #04734f; }
+  .retail-workspace button:enabled.bg-orange-600.text-white { background-color: #ad4513; }
+  .retail-workspace :is(.app-toggle>button,.auth-demo button,.category-strip button,.browse,.basket,.feature-copy button,button[class*="rounded-"][class*="bg-"]):enabled:active {
+    box-shadow: inset 2px 3px 7px #082f2936, inset -2px -2px 4px #ffffff24;
+  }
+  .retail-workspace button:disabled { cursor: not-allowed; }
+  .retail-workspace .app-toggle>button { border-radius: 10px; }
+  .retail-workspace .compact .app-toggle>button { height: 32px; }
+  .retail-workspace .utility>.shop-width { min-height: 42px; }
+  .retail-workspace .app-panel,.retail-workspace .departments { background: #f4f8f5; color: #17382e; --focus-color: #007650; }
+  .retail-workspace .app-panel { gap: 8px; padding: 14px; }
+  .retail-workspace .app-panel a { box-shadow: -3px -3px 7px #fff,3px 4px 9px #17392f19; }
+  .retail-workspace .app-panel a.active,.retail-workspace .app-panel a:hover,.retail-workspace .department[data-preview=true],.retail-workspace .item-link[data-preview=true] {
+    box-shadow: inset 2px 3px 6px #17463722,inset -3px -3px 7px #fff;
+    color: #03583e;
+    background: #e5f1eb;
+    border-radius: 12px;
+  }
+  .retail-workspace .department img { box-shadow: 2px 3px 7px #244a3e28; }
+  .retail-workspace .preview-tile { box-shadow: 5px 6px 13px #13362e24, -4px -4px 10px #fff; }
+  .retail-workspace :focus-visible { outline-color: var(--focus-color) !important; }
+  .retail-workspace .find-products:focus-within { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+  .retail-workspace .category-strip { padding: 6px 6px 12px; }
+  .retail-workspace .category-strip button:not([aria-pressed=true]) { background:#f4f8f5; }
+  .retail-workspace .category-strip button:hover { border-color:#177354; }
+  .rider-stage { background: radial-gradient(ellipse at 60% 0%,#d8eade,#f2f7f4); display:grid; place-items:center; height:calc(100dvh - 64px); }
+  .rider-device { background:#102d2b; height:min(870px,calc(100dvh - 94px)); width:min(450px,100vw); border-radius:32px; border:5px solid #092e25; box-shadow: 0 20px 50px #133e3238; }
+  .rider-device :is(header,nav,.bg-slate-950) { background-color: #09231f; }
+  .rider-device .bg-slate-800 { background-color: #1c4039; }
+  .rider-device [class*="border-slate-"] { border-color: #ffffff22; }
+  .rider-device header button { min-height: 42px; min-width: 42px; }
+  .rider-device header button svg { margin: auto; }
+  .rider-device nav { padding-bottom:max(8px,env(safe-area-inset-bottom)); }
+  .rider-device nav button { min-height:52px; }
+  .rider-device [class*="text-[10px]"] { font-size: 11px; }
+  @media (max-width:640px) {
+    .rider-device { border:none; border-radius:0; height:100%; min-height:0; }
+    .rider-stage { grid-template-rows:minmax(0,1fr); }
+    .retail-workspace :is(input,textarea):not([type=checkbox],[type=radio],[type=file]) { font-size: 16px; }
+    .retail-workspace .utility select { max-width:57vw; }
+    .retail-workspace .app-panel { padding: 10px; }
+  }
+}
+@media (forced-colors:active) {
+  button,select,input,textarea { border: 1px solid ButtonText !important; }
+  button:is([aria-pressed=true],[aria-expanded=true]) { outline: 2px solid Highlight; }
+}

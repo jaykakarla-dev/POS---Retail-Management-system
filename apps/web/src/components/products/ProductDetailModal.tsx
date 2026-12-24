@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { CheckCircle2, Minus, Package, Plus, ShieldCheck, ShoppingBag, Tag, X } from 'lucide-react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import './product-detail.css';
+import { Minus, Package, Plus, ShoppingBag, Tag, X } from 'lucide-react';
 import type { Product, StoreProfile } from '@aurelia/shared';
 import { calculatePlywoodPricing } from '@aurelia/shared';
 import { Product3DViewer } from './Product3DViewer';
@@ -11,6 +12,17 @@ export const ProductDetailModal: React.FC<{
   onAddToCart: (product: Product, qty: number) => void;
   onClose: () => void;
 }> = ({ product, store, onAddToCart, onClose }) => {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    const previousOverflow = document.body.style.overflow;
+    node.showModal();
+    document.body.style.overflow = 'hidden';
+    return () => {
+      node.close();
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
   const [qty, setQty] = useState(1);
   const cur = store.currencySymbol || '₹';
   const discountPct =
@@ -23,14 +35,15 @@ export const ProductDetailModal: React.FC<{
       : null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-2.5 sm:p-4"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialog}
+      className="product-dialog"
+      onCancel={onClose}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
       aria-label={`Product Gallery — ${product.name}`}
     >
-      <div className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92dvh] overflow-y-auto">
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-200 sticky top-0 bg-white z-20">
+      <div className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92dvh] overflow-y-auto overscroll-contain custom-scrollbar">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-200 sticky top-0 bg-white z-20">
           <div>
             <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-700 font-bold">
               {store.name} · SKU {product.sku}
@@ -43,20 +56,20 @@ export const ProductDetailModal: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Close product detail"
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+            className="p-2 rounded-xl shrink-0 bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="grid lg:grid-cols-12 gap-4 sm:gap-6 p-4 sm:p-6">
+        <div className="grid md:grid-cols-12 gap-4 sm:gap-6 p-4 sm:p-6">
           {/* Left: Interactive 3D & 4-Side Inspection */}
-          <div className="lg:col-span-7">
+          <div className="md:col-span-7 min-w-0">
             <Product3DViewer product={product} />
           </div>
 
           {/* Right: Specs, Pricing, Add to Cart */}
-          <div className="lg:col-span-5 flex flex-col justify-between space-y-4">
+          <div className="md:col-span-5 min-w-0 flex flex-col justify-between space-y-4">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
@@ -72,7 +85,7 @@ export const ProductDetailModal: React.FC<{
 
               <p className="text-sm text-slate-600 leading-relaxed">{product.description}</p>
 
-              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4">
+              <div className="product-price rounded-2xl bg-slate-50 border border-slate-200 p-4">
                 <div className="flex items-baseline gap-2.5">
                   <span className="font-heading text-3xl font-extrabold text-slate-900">
                     {formatMoney(product.price, cur)}
@@ -137,20 +150,24 @@ export const ProductDetailModal: React.FC<{
               </div>
             </div>
 
-            <div className="space-y-3 pt-3 border-t border-slate-200">
+            <div className="product-actions space-y-3 pt-3 border-t border-slate-200">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-bold text-slate-700">Select Quantity:</span>
+                <span className="text-xs font-bold text-slate-700">Quantity</span>
                 <div className="inline-flex items-center rounded-xl border border-slate-300 bg-white">
                   <button
                     type="button"
+                    aria-label="Decrease quantity"
+                    disabled={qty <= 1}
                     onClick={() => setQty((q) => Math.max(1, q - 1))}
                     className="p-2.5 hover:bg-slate-100 rounded-l-xl cursor-pointer"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
-                  <span className="px-4 font-mono font-bold text-sm">{qty}</span>
+                  <output className="px-4 font-mono font-bold text-sm">{qty}</output>
                   <button
                     type="button"
+                    aria-label="Increase quantity"
+                    disabled={qty >= product.stockQty}
                     onClick={() => setQty((q) => Math.min(product.stockQty, q + 1))}
                     className="p-2.5 hover:bg-slate-100 rounded-r-xl cursor-pointer"
                   >
@@ -169,23 +186,14 @@ export const ProductDetailModal: React.FC<{
                 className="w-full py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white font-bold text-sm flex items-center justify-center gap-2 shadow cursor-pointer"
               >
                 <ShoppingBag className="w-4 h-4" />
-                Add {qty} {product.unit} to Cart · {formatMoney(product.price * qty, cur)}
+                {product.stockQty > 0
+                  ? <>Add {qty} {product.unit} · {formatMoney(product.price * qty, cur)}</>
+                  : 'Out of stock'}
               </button>
-
-              <div className="flex items-center justify-center gap-4 text-[11px] text-slate-500">
-                <span className="inline-flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-                  Quality Inspected
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                  Live GPS Delivery
-                </span>
-              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

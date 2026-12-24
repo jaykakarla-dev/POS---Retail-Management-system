@@ -43,6 +43,19 @@ export function mapStoreRow(row: Record<string, unknown>): StoreProfile {
   };
 }
 
+// One-based cover positions for the unmodified, bundled sample galleries.
+// The selected photograph is also the first thumbnail across web, POS and mobile.
+const sampleCovers: Record<string, number> = {
+  'FM-1002': 3, 'FM-1003': 2, 'FM-1009': 2, 'FM-1010': 4, 'FM-1014': 2,
+  'FM-1015': 4, 'FM-1017': 2, 'FM-1018': 3, 'FM-1019': 3, 'FM-1022': 2,
+  'FM-1025': 4, 'FM-1028': 4, 'FM-1029': 2, 'FM-1030': 3, 'FM-1031': 3,
+  'FM-1032': 3, 'FM-1034': 3, 'FM-1036': 2,
+  'PLY-2001': 3, 'PLY-2006': 2, 'PLY-2007': 4, 'PLY-2010': 3,
+  'FRN-3002': 3, 'FRN-3003': 4, 'FRN-3004': 2, 'FRN-3007': 2,
+  'ELC-4001': 2, 'ELC-4002': 4, 'ELC-4003': 2, 'ELC-4007': 3, 'ELC-4008': 4,
+  'PHM-5003': 4, 'PHM-5005': 4, 'PHM-5006': 2,
+};
+
 export function mapProductRow(row: Record<string, unknown>): Product {
   const imageUrl = String(row.image_url);
   const name = String(row.name);
@@ -80,6 +93,14 @@ export function mapProductRow(row: Record<string, unknown>): Product {
     }
   }
   const galleryImages = parsedGallery.slice(0, 4);
+  const sku = String(row.sku);
+  const cover = sampleCovers[sku];
+  if (
+    cover && imageUrl === galleryImages[0] && galleryImages.length === 4 &&
+    galleryImages.every((url, index) => url === `/products/${sku.toLowerCase()}-${index + 1}.jpg`)
+  ) {
+    galleryImages.unshift(...galleryImages.splice(cover - 1, 1));
+  }
   while (galleryImages.length < 4) {
     galleryImages.push(galleryImages[galleryImages.length - 1] ?? imageUrl);
   }
@@ -88,7 +109,7 @@ export function mapProductRow(row: Record<string, unknown>): Product {
   return {
     id: String(row.id),
     storeId,
-    sku: String(row.sku),
+    sku,
     barcode: String(row.barcode),
     name,
     category: String(row.category),

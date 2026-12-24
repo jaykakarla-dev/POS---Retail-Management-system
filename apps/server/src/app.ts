@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -62,10 +63,15 @@ export function createAureliaApp(options?: {
 
   // Serve built frontend in production / standalone build mode
   const webDist =
-    options?.webDistDir ?? path.resolve(process.cwd(), '..', 'web', 'dist');
+    options?.webDistDir ?? fileURLToPath(new URL('../../web/dist/', import.meta.url));
   if (fs.existsSync(webDist)) {
-    app.use(express.static(webDist));
+    app.use(express.static(webDist, {
+      setHeaders(res, filename) {
+        if (filename.endsWith('index.html') || filename.endsWith('sw.js')) res.setHeader('Cache-Control', 'no-cache');
+      },
+    }));
     app.get(/^(?!\/api|\/uploads|\/ws).*/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(webDist, 'index.html'));
     });
   }

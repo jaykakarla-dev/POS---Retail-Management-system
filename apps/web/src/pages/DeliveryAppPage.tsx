@@ -390,7 +390,7 @@ export const DeliveryAppPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-dvh bg-slate-950 py-2 px-1.5 sm:py-4 sm:px-4 flex flex-col items-center">
+    <div className="rider-stage">
       {showSplash && (
         <SplashScreen
           variant="driver"
@@ -400,7 +400,7 @@ export const DeliveryAppPage: React.FC = () => {
       )}
 
       {/* Multi-Page Mobile Rider Device Shell */}
-      <div className="w-full max-w-[430px] bg-slate-900 text-white rounded-2xl sm:rounded-[34px] shadow-2xl border sm:border-[6px] border-slate-800 overflow-hidden flex flex-col min-h-[calc(100dvh-8.5rem)] sm:min-h-[700px] sm:max-h-[min(860px,calc(100dvh-5rem))]">
+      <div className="rider-device text-white overflow-hidden flex flex-col">
         {/* Header */}
         <header className="bg-slate-950 px-4 pt-4 pb-3 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -420,8 +420,13 @@ export const DeliveryAppPage: React.FC = () => {
               type="button"
               onClick={async () => {
                 if (!currentDriver) return;
-                await api.setDriverStatus(currentDriver.id, !currentDriver.isOnline);
-                loadDriverData(driverId);
+                try {
+                  setErrorMsg(null);
+                  await api.setDriverStatus(currentDriver.id, !currentDriver.isOnline);
+                  await loadDriverData(driverId);
+                } catch (err) {
+                  setErrorMsg(err instanceof Error ? err.message : 'Could not update duty status.');
+                }
               }}
               className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
                 currentDriver?.isOnline
@@ -437,7 +442,7 @@ export const DeliveryAppPage: React.FC = () => {
                 stopAllGps();
                 logoutRole('driver');
               }}
-              title="Sign Out Rider"
+              aria-label="Sign out rider" title="Sign Out Rider"
               className="p-1.5 rounded-lg bg-slate-800 hover:bg-red-900/50 text-red-300 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -453,7 +458,7 @@ export const DeliveryAppPage: React.FC = () => {
             </div>
           )}
           {errorMsg && (
-            <div className="rounded-xl bg-red-500/20 border border-red-500/40 px-3 py-2 text-xs text-red-200">
+            <div role="alert" className="rounded-xl bg-red-500/20 border border-red-500/40 px-3 py-2 text-xs text-red-200">
               {errorMsg}
             </div>
           )}
