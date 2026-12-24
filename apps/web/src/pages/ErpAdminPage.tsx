@@ -58,6 +58,12 @@ import './erp.css';
 type ErpTab = 'overview' | 'catalog' | 'inventory' | 'procurement' | 'dispatch' | 'store-builder';
 
 export const ErpAdminPage: React.FC = () => {
+  const { posSession } = useAuth();
+  if (!posSession) return <PosLoginGate title="ERP & Backend Console Login" />;
+  return <BackOffice key={posSession.user.id} />;
+};
+
+const BackOffice: React.FC = () => {
   const {
     stores,
     activeStore,

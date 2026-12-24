@@ -7,7 +7,7 @@ import cors from 'cors';
 import express from 'express';
 import { createDatabase } from './db/database.js';
 import { seedInitialData } from './db/seed.js';
-import { createAuthRouter } from './routes/auth.js';
+import { createAuthRouter, requireRole } from './routes/auth.js';
 import { createDeliveriesRouter } from './routes/deliveries.js';
 import { createErpRouter } from './routes/erp.js';
 import { createOrdersRouter } from './routes/orders.js';
@@ -40,7 +40,12 @@ export function createAureliaApp(options?: {
 
   app.use(cors());
   app.use(express.json({ limit: '5mb' }));
-  app.use('/uploads', express.static(uploadsDir));
+  app.use('/uploads', express.static(uploadsDir, {
+    setHeaders(res) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    },
+  }));
 
   app.get('/api/health', (_req, res) => {
     const storeCount = (db.prepare('SELECT COUNT(*) as c FROM stores').get() as { c: number }).c;
@@ -55,6 +60,12 @@ export function createAureliaApp(options?: {
   });
 
   app.use('/api', createAuthRouter(db));
+  const staff = requireRole(db, 'POS_CASHIER', 'STORE_MANAGER');
+  app.use(['/api/vendors', '/api/purchase-orders', '/api/inventory', '/api/analytics'], staff);
+  app.use(['/api/stores', '/api/categories', '/api/products', '/api/uploads'], (req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    return staff(req, res, next);
+  });
   app.use('/api/stores', createStoresRouter(db));
   app.use('/api', createProductsRouter(db, uploadsDir));
   app.use('/api', createErpRouter(db, hub));

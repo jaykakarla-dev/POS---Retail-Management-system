@@ -40,7 +40,7 @@ const productSchema = z.object({
     })
     .nullable()
     .optional(),
-  specs: z.record(z.string()).optional(),
+  specs: z.record(z.string(), z.string()).optional(),
 });
 
 function parseCsvLine(line: string): string[] {

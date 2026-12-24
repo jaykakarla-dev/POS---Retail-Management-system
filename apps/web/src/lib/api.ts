@@ -24,10 +24,13 @@ import type {
 } from '@aurelia/shared';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const staffRequest = /^\/api\/(vendors|purchase-orders|inventory|analytics)\b/.test(url) ||
+    (init?.method && /^\/api\/(stores|categories|products|uploads)\b/.test(url));
   const res = await fetch(url, {
     ...init,
     headers: {
       ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+      ...(staffRequest ? sessionHeaders('pos') : {}),
       ...(init?.headers ?? {}),
     },
   });
@@ -36,6 +39,16 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
   }
   return data as T;
+}
+
+function sessionHeaders(slot: 'pos' | 'customer' | 'driver'): HeadersInit {
+  try {
+    const session = JSON.parse(localStorage.getItem('aurelia_auth_' + slot) || 'null');
+    if (session?.token) return { Authorization: `Bearer ${session.token}` };
+  } catch {
+    // Treat corrupt or unavailable browser storage as signed out.
+  }
+  return {};
 }
 
 export const api = {
@@ -107,9 +120,15 @@ export const api = {
     });
   },
 
+  getCustomerHistory: (storeId: string, token: string) =>
+    request<{ orders: Order[]; deliveries: DeliveryAssignment[] }>(
+      `/api/customer/history?storeId=${encodeURIComponent(storeId)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    ),
+
   // Orders & POS
   getCustomers: (storeId?: string) =>
-    request<{ customers: Customer[] }>(`/api/customers${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ''}`),
+    request<{ customers: Customer[] }>(`/api/customers${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ''}`, { headers: sessionHeaders('pos') }),
   createCustomer: (payload: {
     storeId: string;
     name: string;
@@ -117,10 +136,10 @@ export const api = {
     email?: string;
     address?: string;
     gstin?: string | null;
-  }) => request<{ customer: Customer }>('/api/customers', { method: 'POST', body: JSON.stringify(payload) }),
+  }) => request<{ customer: Customer }>('/api/customers', { method: 'POST', headers: sessionHeaders('pos'), body: JSON.stringify(payload) }),
   getOrders: (storeId?: string) =>
-    request<{ orders: Order[] }>(`/api/orders${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ''}`),
-  getOrder: (id: string) => request<{ order: Order }>(`/api/orders/${id}`),
+    request<{ orders: Order[] }>(`/api/orders${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ''}`, { headers: sessionHeaders('pos') }),
+  getOrder: (id: string) => request<{ order: Order }>(`/api/orders/${id}`, { headers: sessionHeaders('customer') }),
   createOrder: (payload: {
     storeId: string;
     channel: OrderChannel;
@@ -141,17 +160,9 @@ export const api = {
     notes?: string;
     items: OrderItemInput[];
   }) => {
-    const slotKey = payload.channel === 'POS' ? 'aurelia_auth_pos' : 'aurelia_auth_customer';
-    let token = '';
-    try {
-      const raw = localStorage.getItem(slotKey);
-      if (raw) token = (JSON.parse(raw) as { token?: string }).token ?? '';
-    } catch {
-      token = '';
-    }
     return request<{ order: Order; deliveryId: string | null }>('/api/orders', {
       method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers: sessionHeaders(payload.channel === 'POS' ? 'pos' : 'customer'),
       body: JSON.stringify(payload),
     });
   },
@@ -161,17 +172,19 @@ export const api = {
     request<{ display: PosCustomerDisplayState | null }>(`/api/customer-display/${storeId}`),
   syncCustomerDisplay: (storeId: string, state: PosCustomerDisplayState) =>
     request<{ synced: boolean }>(`/api/customer-display/${storeId}`, {
+      headers: sessionHeaders('pos'),
       method: 'POST',
       body: JSON.stringify(state),
     }),
 
   // Shifts
   getShifts: (storeId: string) =>
-    request<{ shifts: PosShift[] }>(`/api/shifts?storeId=${encodeURIComponent(storeId)}`),
+    request<{ shifts: PosShift[] }>(`/api/shifts?storeId=${encodeURIComponent(storeId)}`, { headers: sessionHeaders('pos') }),
   openShift: (payload: { storeId: string; registerId: string; cashierName: string; openingCash: number }) =>
-    request<{ shift: PosShift }>('/api/shifts/open', { method: 'POST', body: JSON.stringify(payload) }),
+    request<{ shift: PosShift }>('/api/shifts/open', { method: 'POST', headers: sessionHeaders('pos'), body: JSON.stringify(payload) }),
   closeShift: (shiftId: string, actualCash: number) =>
     request<{ shift: PosShift }>(`/api/shifts/${shiftId}/close`, {
+      headers: sessionHeaders('pos'),
       method: 'POST',
       body: JSON.stringify({ actualCash }),
     }),
@@ -252,9 +265,11 @@ export const api = {
     }>(`/api/analytics${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ''}`),
 
   // Deliveries, Drivers & Rider Workflow
-  getDrivers: () => request<{ drivers: Driver[] }>('/api/drivers'),
+  getDrivers: (slot: 'driver' | 'pos' = 'pos') =>
+    request<{ drivers: Driver[] }>('/api/drivers', { headers: sessionHeaders(slot) }),
   setDriverStatus: (driverId: string, isOnline: boolean) =>
     request<{ driver: Driver }>(`/api/drivers/${driverId}/status`, {
+      headers: sessionHeaders('driver'),
       method: 'PATCH',
       body: JSON.stringify({ isOnline }),
     }),
@@ -263,26 +278,30 @@ export const api = {
     if (params?.storeId) q.set('storeId', params.storeId);
     if (params?.driverId) q.set('driverId', params.driverId);
     if (params?.orderId) q.set('orderId', params.orderId);
-    return request<{ deliveries: DeliveryAssignment[] }>(`/api/deliveries?${q.toString()}`);
+    return request<{ deliveries: DeliveryAssignment[] }>(`/api/deliveries?${q.toString()}`, { headers: sessionHeaders(params?.driverId ? 'driver' : 'pos') });
   },
   getDelivery: (idOrOrderId: string) =>
-    request<{ delivery: DeliveryAssignment }>(`/api/deliveries/${encodeURIComponent(idOrOrderId)}`),
+    request<{ delivery: DeliveryAssignment }>(`/api/deliveries/${encodeURIComponent(idOrOrderId)}`, { headers: sessionHeaders('customer') }),
   assignDeliveryDriver: (deliveryId: string, driverId: string) =>
     request<{ delivery: DeliveryAssignment }>(`/api/deliveries/${deliveryId}/assign`, {
+      headers: sessionHeaders('pos'),
       method: 'POST',
       body: JSON.stringify({ driverId }),
     }),
   acceptDelivery: (deliveryId: string) =>
     request<{ delivery: DeliveryAssignment }>(`/api/deliveries/${deliveryId}/accept`, {
+      headers: sessionHeaders('driver'),
       method: 'POST',
     }),
   confirmDeliveryPickup: (deliveryId: string, pickupOtp: string) =>
     request<{ delivery: DeliveryAssignment }>(`/api/deliveries/${deliveryId}/pickup`, {
+      headers: sessionHeaders('driver'),
       method: 'POST',
       body: JSON.stringify({ pickupOtp, confirmedTaken: true }),
     }),
   updateDeliveryStatus: (deliveryId: string, status: DeliveryStatus) =>
     request<{ delivery: DeliveryAssignment }>(`/api/deliveries/${deliveryId}/status`, {
+      headers: sessionHeaders('pos'),
       method: 'POST',
       body: JSON.stringify({ status }),
     }),
@@ -292,7 +311,7 @@ export const api = {
   ) =>
     request<{ accepted: boolean; reason?: string; delivery: DeliveryAssignment }>(
       `/api/deliveries/${deliveryId}/location`,
-      { method: 'POST', body: JSON.stringify(coords) }
+      { method: 'POST', headers: sessionHeaders('driver'), body: JSON.stringify(coords) }
     ),
   completeDelivery: (
     deliveryId: string,
@@ -305,6 +324,7 @@ export const api = {
     }
   ) =>
     request<{ delivery: DeliveryAssignment }>(`/api/deliveries/${deliveryId}/complete`, {
+      headers: sessionHeaders('driver'),
       method: 'POST',
       body: JSON.stringify(payload),
     }),

@@ -1,228 +1,329 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { ArrowRight, ChevronDown, ChevronRight, LayoutGrid, Package, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { ArrowRight, ArrowUpRight, ChevronDown, LayoutGrid, Package, X } from 'lucide-react';
 import type { Product } from '@aurelia/shared';
 import { useStore } from '../context/StoreContext';
 import { formatMoney } from './print/ThermalReceipt';
+import './category-menu.css';
 
-export function CategoryMenu({
-  names,
-  selected,
-  choose,
-  inspect,
-}: {
+interface CategoryMenuProps {
   names: string[];
   selected: string;
   choose: (name: string) => void;
   inspect: (product: Product) => void;
-}) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const pinned = useRef(false);
-  const mobile = () => matchMedia('(max-width:900px)').matches;
-  function openMobile() {
-    navigate(location.pathname + location.search + '#categories', { state: { mobileMenu: true } });
-  }
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+export function CategoryMenu({ names, selected, choose, inspect, open, onOpenChange }: CategoryMenuProps) {
   const { activeStore, products } = useStore();
-  const [open, setOpen] = useState(false);
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width:900px)').matches);
   const [category, setCategory] = useState('');
-  const [sku, setSku] = useState('');
-  const root = useRef<HTMLDivElement>(null);
+  const [productId, setProductId] = useState('');
   const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDialogElement>(null);
+  const pinned = useRef(true);
+  const closing = useRef(false);
+  const focusAfterOpen = useRef(false);
   const timer = useRef<number>(undefined);
-  const groups = names
-    .filter((n) => n !== 'All')
-    .map((name) => ({ name, items: products.filter((p) => p.category === name) }));
-  const group =
-    groups.find((g) => g.name === category) ?? groups.find((g) => g.name === selected) ?? groups[0];
-  const preview = group?.items.find((p) => p.id === sku) ?? group?.items[0];
-  const money = (p: Product) => formatMoney(p.price, activeStore?.currencySymbol || '₹');
+  const hover = useRef<number>(undefined);
+  const groups = useMemo(() => {
+    const grouped = new Map<string, Product[]>();
+    for (const name of names) if (name !== 'All') grouped.set(name, []);
+    for (const product of products) grouped.get(product.category)?.push(product);
+    return grouped;
+  }, [products, names]);
+  useEffect(() => {
+    if (open && focusAfterOpen.current && groups.size) {
+      focusAfterOpen.current = false;
+      panel.current?.querySelector<HTMLButtonElement>('.catalog-tile')?.focus();
+    }
+  }, [open,groups]);
+  const items = groups.get(category);
+  const preview = items?.find((item) => item.id === productId) ?? items?.[0];
+  const price = (product: Product) => formatMoney(product.price, activeStore?.currencySymbol || '₹');
+
   function show(name: string) {
-    setCategory(name);
-    setSku('');
+    clearTimeout(hover.current);
+    if (category !== name) {
+      setCategory(name);
+      setProductId('');
+    }
   }
-  function close() {
-    pinned.current = false;
+  function close(restoreFocus = false) {
+    if (closing.current) return;
+    closing.current = true;
     clearTimeout(timer.current);
-    setOpen(false);
-    setCategory('');
-    setSku('');
+    clearTimeout(hover.current);
+    if (restoreFocus && !mobile) trigger.current?.focus({ preventScroll: true });
+    onOpenChange(false);
   }
   function filter(name: string) {
-    close();
+    if (!mobile) trigger.current?.focus({ preventScroll: true });
     choose(name);
-    trigger.current?.focus({ preventScroll: true });
   }
+  function view(item: Product) {
+    close(true);
+    inspect(item);
+  }
+
   useEffect(() => {
-    const outside = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) close();
-    };
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        close();
-        trigger.current?.focus();
-      }
-    };
-    if (open) {
-      document.addEventListener('pointerdown', outside);
-      document.addEventListener('keydown', escape);
+    const media = window.matchMedia('(max-width:900px)');
+    const resize = () => setMobile(media.matches);
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, []);
+  useEffect(() => {
+    if (!open) {
+      closing.current = false;
+      setCategory('');
+      setProductId('');
+      pinned.current = true;
     }
+    const dialog = sheet.current;
+    if (open && mobile) dialog?.showModal();
     return () => {
       clearTimeout(timer.current);
+      clearTimeout(hover.current);
+      dialog?.close();
+    };
+  }, [open, mobile]);
+
+  useEffect(() => {
+    if (!open || mobile) return;
+    const outside = (event: PointerEvent) => {
+      if (
+        event.target instanceof Element &&
+        !event.target.closest('.shop-dock') &&
+        !panel.current?.contains(event.target)
+      )
+        close();
+    };
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        close(true);
+      }
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', escape);
     };
-  }, [open]);
+  }, [open, mobile, onOpenChange]);
+
+  function move(event: KeyboardEvent<HTMLButtonElement>, selector: string, direction: number) {
+    const buttons = Array.from(panel.current!.querySelectorAll<HTMLButtonElement>(selector));
+    event.preventDefault();
+    buttons[(buttons.indexOf(event.currentTarget) + direction + buttons.length) % buttons.length]?.focus();
+  }
+  function focusItem() {
+    const first =
+      panel.current?.querySelector<HTMLButtonElement>('.catalog-option') ??
+      panel.current?.querySelector<HTMLButtonElement>('.catalog-filter');
+    first?.focus();
+  }
+
+  const content = open && (
+    <div className="catalog-inner" id="store-categories">
+      <div className="catalog-heading">
+        <h2>Categories</h2>
+        <button type="button" className="catalog-all" onClick={() => filter('All')}>
+          All products <ArrowRight size={16} />
+        </button>
+        <button
+          type="button"
+          className="catalog-close"
+          aria-label="Close categories"
+          onClick={() => close(true)}
+        >
+          <X size={19} />
+        </button>
+      </div>
+      <div className="catalog-tiles">
+        {Array.from(groups, ([name, list]) => (
+          <button
+            key={name}
+            type="button"
+            className="catalog-tile"
+            aria-expanded={category === name}
+            aria-current={selected === name ? 'true' : undefined}
+            aria-controls={category === name ? 'catalog-options' : undefined}
+            onPointerEnter={(e) => {
+              if (e.pointerType !== 'mouse') return;
+              clearTimeout(hover.current);
+              if (!category) show(name);
+              else hover.current = window.setTimeout(() => show(name), 85);
+            }}
+            onPointerLeave={() => clearTimeout(hover.current)}
+            onFocus={() => show(name)}
+            onClick={(e) => {
+              show(name);
+              if (e.detail === 0) focusItem();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                show(name);
+                focusItem();
+              }
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+                move(e, '.catalog-tile', e.key === 'ArrowLeft' ? -1 : 1);
+            }}
+          >
+            {list.length ? (
+              <span className="catalog-photo">
+                <img src={list[0].imageUrl} alt="" aria-hidden="true" />
+                <img src={list[0].imageUrl} alt="" />
+              </span>
+            ) : <Package size={26} />}
+            <span>{name}</span>
+          </button>
+        ))}
+      </div>
+      {items && (
+        <section key={category} id="catalog-options" className="catalog-options" aria-label={category}>
+          <div className="catalog-list">
+            <div className="catalog-subhead">
+              <h3>
+                {category} <small>({items.length})</small>
+              </h3>
+              <button
+                type="button"
+                className="catalog-filter"
+                aria-label={'View all ' + category}
+                onClick={() => filter(category)}
+              >
+                View all <ArrowRight size={15} />
+              </button>
+            </div>
+            <div className="catalog-products">
+              {items.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  className="catalog-option"
+                  data-active={preview === item}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === 'mouse') setProductId(item.id);
+                  }}
+                  onFocus={() => setProductId(item.id)}
+                  onClick={() => view(item)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowUp' && item === items[0]) {
+                      e.preventDefault();
+                      panel.current
+                        ?.querySelector<HTMLButtonElement>('.catalog-tile[aria-expanded=true]')
+                        ?.focus();
+                    } else if (['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'].includes(e.key)) {
+                      move(e, '.catalog-option', ['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 1);
+                    }
+                  }}
+                >
+                  <span>{item.name}</span>
+                  <b>{price(item)}</b>
+                </button>
+              ))}
+              {!items.length && <p className="catalog-empty">No products in this category yet.</p>}
+            </div>
+          </div>
+          {preview && (
+            <button
+              type="button"
+              className="catalog-preview"
+              onClick={() => view(preview)}
+              aria-label={'View ' + preview.name}
+            >
+              <img key={preview.id} src={preview.imageUrl} alt={preview.name} />
+              <span>{preview.name}</span>
+              <ArrowUpRight size={18} />
+            </button>
+          )}
+        </section>
+      )}
+    </div>
+  );
+
   return (
     <div
-      className="category-menu"
-      ref={root}
-      onBlur={(e) => {
-        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close();
+      className="catalog-menu"
+      ref={panel}
+      onBlur={(event) => {
+        if (
+          open &&
+          !mobile &&
+          event.relatedTarget instanceof Element &&
+          !event.relatedTarget.closest('.shop-dock') &&
+          !event.currentTarget.contains(event.relatedTarget)
+        )
+          close();
       }}
-      onPointerEnter={(e) => {
+      onPointerEnter={(event) => {
         clearTimeout(timer.current);
-        if (e.pointerType === 'mouse' && !open && !mobile())
-          timer.current = window.setTimeout(() => setOpen(true), 130);
+        if (!open && !mobile && event.pointerType === 'mouse')
+          timer.current = window.setTimeout(() => {
+            pinned.current = false;
+            onOpenChange(true);
+          }, 140);
       }}
-      onPointerLeave={(e) => {
+      onPointerLeave={(event) => {
         clearTimeout(timer.current);
-        if (e.pointerType === 'mouse' && !root.current?.matches(':focus-visible, :has(:focus-visible)'))
-          timer.current = window.setTimeout(close, 260);
+        if (
+          open &&
+          !mobile &&
+          !pinned.current &&
+          event.pointerType === 'mouse' &&
+          !panel.current?.matches(':has(:focus-visible)')
+        )
+          timer.current = window.setTimeout(() => close(), 280);
       }}
     >
       <button
-        ref={trigger}
-        className="browse"
+        type="button"
+        className="catalog-launch"
         aria-expanded={open}
-        aria-controls={open ? 'departments' : undefined}
+        ref={trigger}
+        aria-controls={open ? 'store-categories' : undefined}
         onClick={() => {
           clearTimeout(timer.current);
-          if (mobile()) {
-            close();
-            openMobile();
-            return;
-          }
           if (open && pinned.current) {
             close();
             return;
           }
           pinned.current = true;
-          setOpen(true);
+          onOpenChange(true);
         }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') {
             e.preventDefault();
-            if (mobile()) {
-              openMobile();
-              return;
-            }
             pinned.current = true;
-            setOpen(true);
-            requestAnimationFrame(() =>
-              root.current?.querySelector<HTMLButtonElement>('.department')?.focus()
-            );
+            if (open) panel.current?.querySelector<HTMLButtonElement>('.catalog-tile')?.focus();
+            else {
+              focusAfterOpen.current = true;
+              onOpenChange(true);
+            }
           }
         }}
       >
-        <LayoutGrid size={18} /> Categories <ChevronDown size={15} />
+        <LayoutGrid size={17} /> Categories <ChevronDown size={15} />
       </button>
-      {open && (
-        <div id="departments" aria-label="Shop by category" className="departments">
-          <div className="dept-list">
-            <div className="menu-title">
-              Shop by category{' '}
-              <button
-                aria-label="Close categories"
-                onClick={() => {
-                  close();
-                  trigger.current?.focus();
-                }}
-              >
-                <X size={18} />
-              </button>
-            </div>
-            {groups.map(({ name, items }) => (
-              <button
-                key={name}
-                className="department"
-                data-preview={name === group?.name}
-                onPointerEnter={(e) => {
-                  if (e.pointerType === 'mouse') show(name);
-                }}
-                onFocus={() => show(name)}
-                onClick={() => filter(name)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowRight')
-                    root.current?.querySelector<HTMLButtonElement>('.item-link')?.focus();
-                  if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
-                    e.preventDefault();
-                    const rows = Array.from(root.current!.querySelectorAll<HTMLButtonElement>('.department'));
-                    rows[
-                      (rows.indexOf(e.currentTarget) + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) %
-                        rows.length
-                    ]?.focus();
-                  }
-                }}
-              >
-                {items[0] ? <img alt="" src={items[0].imageUrl} /> : <Package size={22} />}
-                <span>{name}</span>
-                <small>{items.length}</small>
-                <ChevronRight size={16} />
-              </button>
-            ))}
-            <button className="view-range" onClick={() => filter('All')}>
-              All products <ArrowRight size={16} />
-            </button>
-          </div>
-          {group && (
-            <div className="dept-products">
-              <div className="menu-title">{group.name}</div>
-              {group.items.map((p) => (
-                <button
-                  key={p.id}
-                  className="item-link"
-                  data-preview={p === preview}
-                  onPointerEnter={(e) => {
-                    if (e.pointerType === 'mouse') setSku(p.id);
-                  }}
-                  onFocus={() => setSku(p.id)}
-                  onClick={() => {
-                    close();
-                    trigger.current?.focus({ preventScroll: true });
-                    inspect(p);
-                  }}
-                >
-                  <span>{p.name}</span>
-                  <b>{money(p)}</b>
-                </button>
-              ))}
-              {!preview && <p>New products will appear here.</p>}
-              <button className="view-range" onClick={() => filter(group.name)}>
-                View category <ArrowRight size={16} />
-              </button>
-            </div>
-          )}
-          {preview && (
-            <button
-              className="preview-tile"
-              onClick={() => {
-                close();
-                trigger.current?.focus({ preventScroll: true });
-                inspect(preview);
-              }}
-            >
-              <img key={preview.id} src={preview.imageUrl} alt={preview.name} />
-              <span>
-                <small>Product spotlight</small>
-                <strong>{preview.name}</strong>
-                <b>
-                  {money(preview)} <ArrowRight size={20} />
-                </b>
-              </span>
-            </button>
-          )}
-        </div>
+      {mobile ? (
+        <dialog
+          aria-label="Shop by category"
+          className="catalog-sheet"
+          ref={sheet}
+          onCancel={(e) => {
+            e.preventDefault();
+            close();
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) close();
+          }}
+        >
+          {content}
+        </dialog>
+      ) : (
+        open && <div className="catalog-popover">{content}</div>
       )}
     </div>
   );

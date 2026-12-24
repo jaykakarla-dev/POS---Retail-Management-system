@@ -74,7 +74,7 @@ export const DeliveryAppPage: React.FC = () => {
 
   async function loadDriverData(targetDriverId: string) {
     const [drvs, dels] = await Promise.all([
-      api.getDrivers(),
+      api.getDrivers('driver'),
       api.getDeliveries({ driverId: targetDriverId }),
     ]);
     setDrivers(drvs.drivers);

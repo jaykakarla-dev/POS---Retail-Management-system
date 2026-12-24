@@ -38,6 +38,17 @@ afterAll(async () => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
+async function login(identifier: string, password: string) {
+  const response = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier, password }),
+  });
+  expect(response.status).toBe(200);
+  const { token } = await response.json() as { token: string };
+  return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+}
+
 describe('AureliaPOS End-to-End API Integration', () => {
   it('serves a revalidated SPA entry for storefront and staff deep links, without masking API errors', async () => {
     for (const route of ['/', '/pos', '/erp', '/mobile-pos', '/delivery-app', '/customer-app']) {
@@ -46,6 +57,17 @@ describe('AureliaPOS End-to-End API Integration', () => {
       expect(await page.text()).toContain('<title>AureliaPOS</title>');
     }
     expect((await fetch(baseUrl + '/api/missing')).status).toBe(404);
+  });
+
+  it('keeps staff reports, driver contacts and catalog changes out of customer sessions', async () => {
+    const headers = await login('ananya@aureliapos.io', 'customer123');
+    for (const route of ['inventory/report', 'vendors', 'purchase-orders', 'analytics', 'drivers']) {
+      expect((await fetch(baseUrl + '/api/' + route)).status).toBe(401);
+      expect((await fetch(baseUrl + '/api/' + route, { headers })).status).toBe(403);
+    }
+    for (const route of ['products', 'stores', 'categories', 'uploads']) {
+      expect((await fetch(baseUrl + '/api/' + route, { method: 'POST', headers })).status).toBe(403);
+    }
   });
 
   it('seeds 5 distinct retail stores and 50+ products', async () => {
@@ -69,7 +91,7 @@ describe('AureliaPOS End-to-End API Integration', () => {
   it('provisions a brand new custom retail store with starter products', async () => {
     const res = await fetch(`${baseUrl}/api/stores`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await login('POS-01', '1234'),
       body: JSON.stringify({
         name: 'Urban Threads Apparel',
         vertical: 'custom',
@@ -96,7 +118,7 @@ describe('AureliaPOS End-to-End API Integration', () => {
 
     const res = await fetch(`${baseUrl}/api/products/bulk-csv`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await login('POS-01', '1234'),
       body: JSON.stringify({ storeId: 'freshmart', csv }),
     });
     expect(res.status).toBe(201);
@@ -105,7 +127,7 @@ describe('AureliaPOS End-to-End API Integration', () => {
   });
 
   it('receives Purchase Order stock atomically and updates inventory ledger', async () => {
-    const poListRes = await fetch(`${baseUrl}/api/purchase-orders?storeId=freshmart`);
+    const poListRes = await fetch(`${baseUrl}/api/purchase-orders?storeId=freshmart`, { headers: await login('POS-01', '1234') });
     const { purchaseOrders } = (await poListRes.json()) as {
       purchaseOrders: Array<{ id: string; status: string; items: Array<{ productId: string; orderedQty: number }> }>;
     };
@@ -119,7 +141,7 @@ describe('AureliaPOS End-to-End API Integration', () => {
 
     const recRes = await fetch(`${baseUrl}/api/purchase-orders/${openPo.id}/receive`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await login('POS-01', '1234'),
       body: JSON.stringify({}),
     });
     expect(recRes.status).toBe(200);
@@ -187,10 +209,16 @@ describe('AureliaPOS End-to-End API Integration', () => {
     expect(order.grandTotal).toBeGreaterThan(0);
     expect(deliveryId).toBeTruthy();
 
+    const assignment = await fetch(`${baseUrl}/api/deliveries/${deliveryId}`, {
+      headers: { Authorization: `Bearer ${custToken}` },
+    });
+    const { delivery } = await assignment.json() as { delivery: {driverId: string} };
+    const riderHeaders = await login('RDR-' + delivery.driverId.slice(-2), delivery.driverId.slice(-1).repeat(4));
+
     // Send accurate GPS ping from delivery driver app
     const gpsRes = await fetch(`${baseUrl}/api/deliveries/${deliveryId}/location`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: riderHeaders,
       body: JSON.stringify({
         lat: 12.9742,
         lng: 77.621,
@@ -211,14 +239,14 @@ describe('AureliaPOS End-to-End API Integration', () => {
     // Reject wrong OTP then verify valid OTP POD
     const badPod = await fetch(`${baseUrl}/api/deliveries/${deliveryId}/complete`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: riderHeaders,
       body: JSON.stringify({ otpCode: '0000', podSignedBy: 'Vikram Dev' }),
     });
     expect(badPod.status).toBe(400);
 
     const goodPod = await fetch(`${baseUrl}/api/deliveries/${deliveryId}/complete`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: riderHeaders,
       body: JSON.stringify({ otpCode: gpsData.delivery.otpCode, podSignedBy: 'Vikram Dev' }),
     });
     expect(goodPod.status).toBe(200);
@@ -256,8 +284,9 @@ describe('AureliaPOS End-to-End API Integration', () => {
     });
     expect(logoutRes.status).toBe(200);
 
+    const riderHeaders = await login('RDR-01', '1111');
     // 3. Rider workflow on seeded COD delivery del-003 (Store Pickup OTP 3194 -> Customer OTP 8420)
-    const acceptRes = await fetch(`${baseUrl}/api/deliveries/del-003/accept`, { method: 'POST' });
+    const acceptRes = await fetch(`${baseUrl}/api/deliveries/del-003/accept`, { method: 'POST', headers: riderHeaders });
     expect(acceptRes.status).toBe(200);
     const { delivery: accepted } = (await acceptRes.json()) as { delivery: { status: string; amountToCollect: number } };
     expect(accepted.status).toBe('ACCEPTED');
@@ -266,7 +295,7 @@ describe('AureliaPOS End-to-End API Integration', () => {
     // Wrong store pickup OTP fails
     const badPickup = await fetch(`${baseUrl}/api/deliveries/del-003/pickup`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: riderHeaders,
       body: JSON.stringify({ pickupOtp: '0000', confirmedTaken: true }),
     });
     expect(badPickup.status).toBe(400);
@@ -274,7 +303,7 @@ describe('AureliaPOS End-to-End API Integration', () => {
     // Valid store pickup OTP succeeds
     const goodPickup = await fetch(`${baseUrl}/api/deliveries/del-003/pickup`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: riderHeaders,
       body: JSON.stringify({ pickupOtp: '3194', confirmedTaken: true }),
     });
     expect(goodPickup.status).toBe(200);
@@ -282,14 +311,14 @@ describe('AureliaPOS End-to-End API Integration', () => {
     // Completing COD order without collecting cash/UPI fails, then succeeds with CASH
     const noPayPod = await fetch(`${baseUrl}/api/deliveries/del-003/complete`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: riderHeaders,
       body: JSON.stringify({ otpCode: '8420', podSignedBy: 'Rohan' }),
     });
     expect(noPayPod.status).toBe(400);
 
     const paidPod = await fetch(`${baseUrl}/api/deliveries/del-003/complete`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: riderHeaders,
       body: JSON.stringify({
         otpCode: '8420',
         podSignedBy: 'Rohan',
@@ -319,7 +348,7 @@ describe('AureliaPOS End-to-End API Integration', () => {
   it('supports flexible categories, stock in/out/audit, stock valuation report, and optional-phone walk-in customer records', async () => {
     const catRes = await fetch(`${baseUrl}/api/categories`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await login('POS-01', '1234'),
       body: JSON.stringify({ storeId: 'freshmart', name: 'Frozen Artisanal', description: 'Chilled foods' }),
     });
     expect(catRes.status).toBe(201);
@@ -329,7 +358,7 @@ describe('AureliaPOS End-to-End API Integration', () => {
     // Add product under new category and verify Stock In/Out + Report
     const prodRes = await fetch(`${baseUrl}/api/products`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await login('POS-01', '1234'),
       body: JSON.stringify({
         storeId: 'freshmart',
         sku: 'FRZ-01',
@@ -348,20 +377,20 @@ describe('AureliaPOS End-to-End API Integration', () => {
 
     const stockOutBad = await fetch(`${baseUrl}/api/inventory/adjust`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await login('POS-01', '1234'),
       body: JSON.stringify({ storeId: 'freshmart', productId: product.id, action: 'STOCK_OUT', deltaQty: 99, note: 'Over-exit test' }),
     });
     expect(stockOutBad.status).toBe(400);
 
     const stockInOk = await fetch(`${baseUrl}/api/inventory/adjust`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await login('POS-01', '1234'),
       body: JSON.stringify({ storeId: 'freshmart', productId: product.id, action: 'STOCK_IN', deltaQty: 15, note: 'Restock cold chain' }),
     });
     expect(stockInOk.status).toBe(200);
     expect(((await stockInOk.json()) as { newStock: number }).newStock).toBe(35);
 
-    const reportRes = await fetch(`${baseUrl}/api/inventory/report?storeId=freshmart`);
+    const reportRes = await fetch(`${baseUrl}/api/inventory/report?storeId=freshmart`, { headers: await login('POS-01', '1234') });
     expect(reportRes.status).toBe(200);
     const report = (await reportRes.json()) as { summary: { totalSkus: number; totalCostValue: number } };
     expect(report.summary.totalSkus).toBeGreaterThanOrEqual(27);
@@ -370,7 +399,7 @@ describe('AureliaPOS End-to-End API Integration', () => {
     // Save walk-in customer with ONLY name (phone optional!)
     const walkinRes = await fetch(`${baseUrl}/api/customers`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await login('POS-01', '1234'),
       body: JSON.stringify({ storeId: 'freshmart', name: 'Walk-in Guest Priya' }),
     });
     expect(walkinRes.status).toBe(201);

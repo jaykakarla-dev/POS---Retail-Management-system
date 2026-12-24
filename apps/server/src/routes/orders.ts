@@ -1,3 +1,4 @@
+import { authenticatedUser, requireRole } from './auth.js';
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -10,7 +11,7 @@ import {
 } from '@aurelia/shared';
 import type { PosCustomerDisplayState } from '@aurelia/shared';
 import { withTransaction } from '../db/database.js';
-import { mapCustomerRow, mapOrderItemRow, mapOrderRow, mapShiftRow } from '../db/mappers.js';
+import { mapCustomerRow, mapDeliveryRow, mapGpsPointRow, mapOrderItemRow, mapOrderRow, mapShiftRow } from '../db/mappers.js';
 import type { RealtimeHub } from '../ws/hub.js';
 
 const createOrderSchema = z.object({
@@ -60,6 +61,22 @@ const createOrderSchema = z.object({
 
 export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
   const router = Router();
+  const staff = requireRole(db, 'POS_CASHIER', 'STORE_MANAGER');
+
+  // The delivery phone is editable. Only a session-owned order, never a phone
+  // number or an unverified email, can identify the web customer who bought it.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS order_accounts (
+      order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_order_accounts_user ON order_accounts(user_id);
+    INSERT OR IGNORE INTO order_accounts(order_id, user_id)
+    SELECT o.id, u.id FROM orders o JOIN users u
+      ON ((o.id IN ('ord-fm-long-001','ord-fm-live-002') AND u.id = 'usr-cust-1')
+        OR (o.id = 'ord-fm-cod-004' AND u.id = 'usr-cust-2'))
+    WHERE o.store_id = 'freshmart' AND u.role = 'CUSTOMER';
+  `);
 
   function hydrateOrder(row: Record<string, unknown>) {
     const items = (
@@ -70,7 +87,32 @@ export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
     return mapOrderRow(row, items);
   }
 
-  router.get('/customers', (req, res) => {
+  router.get('/customer/history', requireRole(db, 'CUSTOMER'), (req, res) => {
+    const storeId = req.query.storeId;
+    if (typeof storeId !== 'string' || !storeId.trim()) {
+      res.status(400).json({ error: 'Select a store' });
+      return;
+    }
+    const rows = db.prepare(`
+      SELECT o.* FROM orders o JOIN order_accounts a ON a.order_id = o.id
+      WHERE a.user_id = ? AND o.store_id = ? ORDER BY o.created_at DESC LIMIT 100
+    `).all(res.locals.user.id, storeId);
+    const trips = db.prepare(`
+      SELECT d.*, s.vertical AS store_vertical, o.grand_total AS order_grand_total,
+             (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = d.order_id) AS order_items_count
+      FROM deliveries d JOIN orders o ON d.order_id = o.id AND d.store_id = o.store_id
+      JOIN stores s ON s.id = o.store_id JOIN order_accounts a ON a.order_id = o.id
+      WHERE a.user_id = ? AND o.store_id = ? ORDER BY d.updated_at DESC LIMIT 60
+    `).all(res.locals.user.id, storeId);
+    const points = db.prepare('SELECT * FROM delivery_gps_points WHERE delivery_id = ? ORDER BY recorded_at ASC LIMIT 200');
+    const deliveries = trips.map(row => ({
+      ...mapDeliveryRow(row, points.all(String(row.id)).map(mapGpsPointRow)),
+      pickupOtp: '', riderPayout: 0, collectedRef: null,
+    }));
+    res.json({ orders: rows.map(hydrateOrder), deliveries });
+  });
+
+  router.get('/customers', staff, (req, res) => {
     const storeId = req.query.storeId ? String(req.query.storeId) : null;
     const rows = (
       storeId
@@ -81,7 +123,7 @@ export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
   });
 
   // Save Walk-in or Repeat Customer Record (Name required; Mobile Number, Email, Address optional)
-  router.post('/customers', (req, res) => {
+  router.post('/customers', staff, (req, res) => {
     const schema = z.object({
       storeId: z.string().min(1),
       name: z.string().min(1).max(120),
@@ -106,7 +148,7 @@ export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
     res.status(201).json({ customer: mapCustomerRow(row) });
   });
 
-  router.get('/orders', (req, res) => {
+  router.get('/orders', staff, (req, res) => {
     const storeId = req.query.storeId ? String(req.query.storeId) : null;
     const channel = req.query.channel ? String(req.query.channel) : null;
     let sql = 'SELECT * FROM orders WHERE 1=1';
@@ -132,7 +174,25 @@ export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
       res.status(404).json({ error: 'Order not found' });
       return;
     }
-    res.json({ order: hydrateOrder(row) });
+    res.set('Cache-Control', 'no-store');
+    const user = authenticatedUser(db, req);
+    const owner = user?.role === 'CUSTOMER' && db.prepare(
+      'SELECT 1 FROM order_accounts WHERE order_id = ? AND user_id = ?'
+    ).get(String(row.id), user.id);
+    if (owner || user?.role === 'POS_CASHIER' || user?.role === 'STORE_MANAGER') {
+      res.json({ order: hydrateOrder(row) });
+      return;
+    }
+    // A printed counter QR links to the receipt by ID without account data.
+    if (row.channel !== 'POS' || row.id !== req.params.id) {
+      res.status(404).json({ error: 'Order not found' });
+      return;
+    }
+    res.json({ order: {
+      ...hydrateOrder(row), customerName: 'Customer', customerPhone: '', customerGstin: null,
+      customerId: null, deliveryAddress: null, deliveryLat: null, deliveryLng: null,
+      paymentsBreakdown: null, notes: '',
+    } });
   });
 
   router.post('/orders', (req, res) => {
@@ -143,22 +203,29 @@ export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
     }
 
     const d = parsed.data;
-    const authHeader = req.headers.authorization ?? '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const session = token
-      ? (db
-          .prepare('SELECT user_id, role FROM sessions WHERE token = ? AND expires_at > ?')
-          .get(token, new Date().toISOString()) as { user_id: string; role: string } | undefined)
-      : undefined;
+    const session = authenticatedUser(db, req);
+    if (!session) {
+      res.status(401).json({ error: 'Please sign in before checkout' });
+      return;
+    }
 
-    if (d.channel === 'WEB' || d.channel === 'CUSTOMER_APP') {
-      if (!session) {
-        res.status(401).json({ error: 'Customer login required before adding products or placing orders' });
+    if (d.channel !== 'POS') {
+      if (session.role !== 'CUSTOMER') {
+        res.status(403).json({ error: 'Customer account required for online checkout' });
         return;
       }
-    } else if (d.channel === 'POS') {
-      if (!session || (session.role !== 'POS_CASHIER' && session.role !== 'STORE_MANAGER')) {
-        res.status(401).json({ error: 'POS staff login required before checkout' });
+      if (d.customerId || d.cartDiscount || d.items.some(item => item.customUnitPrice !== undefined || item.discountAmt)) {
+        res.status(400).json({ error: 'Online checkout uses store prices and your signed-in account' });
+        return;
+      }
+      d.deliveryFee = d.requiresDelivery ? 35 : 0;
+    } else {
+      if (session.role !== 'POS_CASHIER' && session.role !== 'STORE_MANAGER') {
+        res.status(403).json({ error: 'POS staff login required before checkout' });
+        return;
+      }
+      if (d.customerId && !db.prepare('SELECT 1 FROM customers WHERE id = ? AND store_id = ?').get(d.customerId, d.storeId)) {
+        res.status(400).json({ error: 'Choose a customer from the active store' });
         return;
       }
     }
@@ -324,6 +391,10 @@ export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
           now
         );
 
+        if (session.role === 'CUSTOMER') {
+          db.prepare('INSERT INTO order_accounts(order_id, user_id) VALUES (?, ?)').run(orderId, session.id);
+        }
+
         const insOrderItem = db.prepare(`
           INSERT INTO order_items (
             id, order_id, product_id, sku, barcode, name, hsn_code, unit, qty, mrp, unit_price,
@@ -396,8 +467,8 @@ export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
             const destLng = d.deliveryLng ?? round2(originLng + 0.018);
             const eta = estimateDeliveryEta(originLat, originLng, destLat, destLng, 26);
             const brg = computeBearingDeg(originLat, originLng, destLat, destLng);
-            const otp = String(Math.floor(1000 + Math.random() * 9000));
-            const pickupOtp = String(Math.floor(1000 + Math.random() * 9000));
+            const otp = String(crypto.randomInt(1000, 10000));
+            const pickupOtp = String(crypto.randomInt(1000, 10000));
             const riderPayout = Math.max(45, Math.round(eta.distanceKm * 15 + 25));
             const amountToCollect = paymentStatus === 'COD_PENDING' ? grandTotal : 0;
             createdDeliveryId = `del-${crypto.randomBytes(4).toString('hex')}`;
@@ -446,7 +517,7 @@ export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
         return { order: hydrateOrder(orderRow), deliveryId: createdDeliveryId };
       });
 
-      hub.broadcast(`store:${d.storeId}`, 'order:created', result.order);
+      hub.broadcast(`store:${d.storeId}`, 'order:created', { id: result.order.id, storeId: d.storeId });
       if (d.channel === 'POS') {
         const displayState: PosCustomerDisplayState = {
           storeId: d.storeId,
@@ -493,14 +564,14 @@ export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
     res.json({ display: hub.getCustomerDisplay(req.params.storeId) });
   });
 
-  router.post('/customer-display/:storeId', (req, res) => {
+  router.post('/customer-display/:storeId', staff, (req, res) => {
     const payload = req.body as PosCustomerDisplayState;
     hub.updateCustomerDisplay({ ...payload, storeId: req.params.storeId, updatedAt: new Date().toISOString() });
     res.json({ synced: true });
   });
 
   // POS Shifts (Cash Drawer Opening / Z-Report Closing)
-  router.get('/shifts', (req, res) => {
+  router.get('/shifts', staff, (req, res) => {
     const storeId = req.query.storeId ? String(req.query.storeId) : null;
     const rows = (
       storeId
@@ -510,7 +581,7 @@ export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
     res.json({ shifts: rows.map(mapShiftRow) });
   });
 
-  router.post('/shifts/open', (req, res) => {
+  router.post('/shifts/open', staff, (req, res) => {
     const schema = z.object({
       storeId: z.string().min(1),
       registerId: z.string().default('REG-01'),
@@ -533,7 +604,7 @@ export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
     res.status(201).json({ shift: mapShiftRow(row) });
   });
 
-  router.post('/shifts/:id/close', (req, res) => {
+  router.post('/shifts/:id/close', staff, (req, res) => {
     const schema = z.object({ actualCash: z.number().nonnegative() });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {

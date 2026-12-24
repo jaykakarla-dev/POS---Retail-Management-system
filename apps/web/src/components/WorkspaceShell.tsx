@@ -43,12 +43,12 @@ export function Wordmark() {
   );
 }
 
-function MobileNavigation() {
+export function MobileNavigation({storefront=false}:{storefront?:boolean}) {
   const location = useLocation();
   const navigate = useNavigate();
   const panel = useRef<HTMLDialogElement>(null);
   const { categories, products, activeStore } = useStore();
-  const visible = location.hash === '#menu' || location.hash === '#categories';
+  const visible = location.hash === '#menu' || (!storefront && location.hash === '#categories');
   const [browse, setBrowse] = useState(false);
   const names = catalogueFilters(categories, products).slice(1);
   const selected = activeFilter(location.pathname, location.search);
@@ -72,7 +72,7 @@ function MobileNavigation() {
 
   return (
     <>
-      <button
+      {!storefront && <button
         className="mobile-nav-toggle"
         aria-haspopup="dialog"
         aria-expanded={visible}
@@ -82,7 +82,7 @@ function MobileNavigation() {
         }}
       >
         <Menu size={19} /> Menu
-      </button>
+      </button>}
       <dialog
         className="mobile-nav"
         ref={panel}
@@ -141,7 +141,7 @@ function MobileNavigation() {
               </>
             ) : (
               <>
-                <button className="mobile-browse" onClick={() => setBrowse(true)}>
+                <button className="mobile-browse" onClick={() => storefront ? navigate(location.pathname+location.search+'#categories', {replace:true,state:{mobileMenu:true}}) : setBrowse(true)}>
                   <LayoutGrid size={20} />
                   Browse categories
                   <ChevronRight size={17} />

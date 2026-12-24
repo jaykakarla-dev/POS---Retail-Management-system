@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { Router, type Request, type RequestHandler } from 'express';
+import { withTransaction } from '../db/database.js';
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
@@ -31,8 +32,40 @@ function mapUserRow(row: Record<string, unknown>): AuthUser {
   };
 }
 
+export function authenticatedUser(db: DatabaseSync, req: Request): AuthUser | null {
+  const match = /^Bearer ([a-f0-9]{48})$/i.exec(req.headers.authorization ?? '');
+  if (!match) return null;
+  const row = db.prepare(`
+    SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id AND s.role = u.role
+    WHERE s.token = ? AND s.expires_at > ?
+  `).get(match[1], new Date().toISOString());
+  return row ? mapUserRow(row) : null;
+}
+
+export function requireRole(db: DatabaseSync, ...roles: UserRole[]): RequestHandler {
+  return (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    const user = authenticatedUser(db, req);
+    if (!user) {
+      res.status(401).json({ error: 'Please sign in again' });
+      return;
+    }
+    if (!roles.includes(user.role)) {
+      res.status(403).json({ error: 'This action is unavailable for your role' });
+      return;
+    }
+    res.locals.user = user;
+    next();
+  };
+}
+
 export function createAuthRouter(db: DatabaseSync): Router {
   const router = Router();
+
+  router.use('/auth', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
 
   function issueSession(user: AuthUser): string {
     const token = crypto.randomBytes(24).toString('hex');
@@ -47,12 +80,12 @@ export function createAuthRouter(db: DatabaseSync): Router {
 
   router.post('/auth/register', (req, res) => {
     const schema = z.object({
-      name: z.string().min(2).max(100),
-      email: z.string().email(),
-      phone: z.string().min(5).max(30),
+      name: z.string().trim().min(2).max(100),
+      email: z.string().trim().email().max(254),
+      phone: z.string().trim().min(5).max(30).regex(/^[+\d() .-]+$/).refine(phone => phone.replace(/\D/g, '').length >= 5),
       password: z.string().min(4).max(100),
       storeId: z.string().optional(),
-      address: z.string().optional().default(''),
+      address: z.string().max(500).optional().default(''),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -61,6 +94,10 @@ export function createAuthRouter(db: DatabaseSync): Router {
     }
 
     const d = parsed.data;
+    if (!db.prepare('SELECT 1 FROM stores WHERE id = ?').get(d.storeId ?? 'freshmart')) {
+      res.status(400).json({ error: 'Unknown registration store' });
+      return;
+    }
     const emailLower = d.email.trim().toLowerCase();
     const existing = db.prepare('SELECT id FROM users WHERE lower(email) = ? OR phone = ?').get(emailLower, d.phone.trim());
     if (existing) {
@@ -72,27 +109,30 @@ export function createAuthRouter(db: DatabaseSync): Router {
     const now = new Date().toISOString();
     const hash = hashPassword(d.password);
 
-    db.prepare(`
-      INSERT INTO users (id, role, name, email, phone, password_hash, store_id, loyalty_points, created_at)
-      VALUES (?, 'CUSTOMER', ?, ?, ?, ?, ?, 100, ?)
-    `).run(userId, d.name.trim(), emailLower, d.phone.trim(), hash, d.storeId ?? 'freshmart', now);
+    const result = withTransaction(db, () => {
+      db.prepare(`
+        INSERT INTO users (id, role, name, email, phone, password_hash, store_id, loyalty_points, created_at)
+        VALUES (?, 'CUSTOMER', ?, ?, ?, ?, ?, 100, ?)
+      `).run(userId, d.name.trim(), emailLower, d.phone.trim(), hash, d.storeId ?? 'freshmart', now);
 
-    // Also add customer profile record for active store
-    db.prepare(`
-      INSERT INTO customers (id, store_id, name, phone, email, address, lat, lng, loyalty_points, credit_balance, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, 12.9612, 77.6387, 100, 0, ?)
-    `).run(`cust-${crypto.randomBytes(4).toString('hex')}`, d.storeId ?? 'freshmart', d.name.trim(), d.phone.trim(), emailLower, d.address, now);
+      // Also add customer profile record for active store
+      db.prepare(`
+        INSERT INTO customers (id, store_id, name, phone, email, address, lat, lng, loyalty_points, credit_balance, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 12.9612, 77.6387, 100, 0, ?)
+      `).run(`cust-${crypto.randomBytes(4).toString('hex')}`, d.storeId ?? 'freshmart', d.name.trim(), d.phone.trim(), emailLower, d.address, now);
 
-    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as Record<string, unknown>;
-    const user = mapUserRow(row);
-    const token = issueSession(user);
-    res.status(201).json({ token, user });
+      const row = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as Record<string, unknown>;
+      const user = mapUserRow(row);
+      const token = issueSession(user);
+      return { token, user };
+    });
+    res.status(201).json(result);
   });
 
   router.post('/auth/login', (req, res) => {
     const schema = z.object({
-      identifier: z.string().min(2), // email, phone, or staffCode
-      password: z.string().min(1),
+      identifier: z.string().trim().min(2).max(254), // email, phone, or staffCode
+      password: z.string().min(1).max(100),
       expectedRole: z.enum(['CUSTOMER', 'POS_CASHIER', 'STORE_MANAGER', 'DRIVER']).optional(),
     });
     const parsed = schema.safeParse(req.body);
@@ -133,27 +173,12 @@ export function createAuthRouter(db: DatabaseSync): Router {
   });
 
   router.get('/auth/me', (req, res) => {
-    const authHeader = req.headers.authorization ?? '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    if (!token) {
-      res.status(401).json({ error: 'Not authenticated' });
+    const user = authenticatedUser(db, req);
+    if (!user) {
+      res.status(401).json({ error: 'Please sign in again' });
       return;
     }
-    const session = db
-      .prepare('SELECT * FROM sessions WHERE token = ? AND expires_at > ?')
-      .get(token, new Date().toISOString()) as { user_id: string } | undefined;
-    if (!session) {
-      res.status(401).json({ error: 'Session expired' });
-      return;
-    }
-    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(session.user_id) as
-      | Record<string, unknown>
-      | undefined;
-    if (!row) {
-      res.status(401).json({ error: 'User not found' });
-      return;
-    }
-    res.json({ user: mapUserRow(row) });
+    res.json({ user });
   });
 
   router.post('/auth/logout', (req, res) => {

@@ -47,39 +47,42 @@ function loadStored(key: string): RoleSession | null {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [customerSession, setCustomerSession] = useState<RoleSession | null>(() =>
-    loadStored(STORAGE_KEYS.customer)
-  );
-  const [posSession, setPosSession] = useState<RoleSession | null>(() =>
-    loadStored(STORAGE_KEYS.pos)
-  );
-  const [driverSession, setDriverSession] = useState<RoleSession | null>(() =>
-    loadStored(STORAGE_KEYS.driver)
-  );
+  // Never grant a role from a cached user object. Verify the token and role first.
+  const [customerSession, setCustomerSession] = useState<RoleSession | null>(null);
+  const [posSession, setPosSession] = useState<RoleSession | null>(null);
+  const [driverSession, setDriverSession] = useState<RoleSession | null>(null);
 
-  // Verify stored tokens against backend on boot so stale sessions auto-clear cleanly
   useEffect(() => {
-    (
-      [
-        ['customer', customerSession, setCustomerSession],
-        ['pos', posSession, setPosSession],
-        ['driver', driverSession, setDriverSession],
-      ] as const
-    ).forEach(([slot, sess, setter]) => {
-      if (!sess) return;
-      api.getMe(sess.token).then(
-        ({ user }) => {
-          const updated = { token: sess.token, user };
-          setter(updated);
-          localStorage.setItem(STORAGE_KEYS[slot], JSON.stringify(updated));
-        },
-        () => {
-          setter(null);
-          localStorage.removeItem(STORAGE_KEYS[slot]);
-        }
-      );
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+    const slots = [
+      ['customer', setCustomerSession, ['CUSTOMER']],
+      ['pos', setPosSession, ['POS_CASHIER', 'STORE_MANAGER']],
+      ['driver', setDriverSession, ['DRIVER']],
+    ] as const;
+    function refresh(key?: string | null) {
+      for (const [slot, setter, roles] of slots) {
+        const storageKey = STORAGE_KEYS[slot];
+        if (key && key !== storageKey) continue;
+        const token = loadStored(storageKey)?.token;
+        setter(null);
+        if (!token) continue;
+        const current = () => active && loadStored(storageKey)?.token === token;
+        api.getMe(token).then(({ user }) => {
+          if (!current()) return;
+          if (roles.some(role => role === user.role)) setter({ token, user });
+          else localStorage.removeItem(storageKey);
+        }).catch(() => {
+          if (current()) localStorage.removeItem(storageKey);
+        });
+      }
+    }
+    const onStorage = (event: StorageEvent) => refresh(event.key);
+    refresh();
+    window.addEventListener('storage', onStorage);
+    return () => {
+      active = false;
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
 
   const persistSlot = useCallback(
@@ -130,10 +133,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async (slot: 'customer' | 'pos' | 'driver') => {
       const current =
         slot === 'customer' ? customerSession : slot === 'pos' ? posSession : driverSession;
-      if (current) {
-        await api.logout(current.token).catch(() => {});
-      }
       persistSlot(slot, null);
+      if (current) await api.logout(current.token).catch(() => {});
     },
     [customerSession, posSession, driverSession, persistSlot]
   );

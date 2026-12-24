@@ -46,6 +46,7 @@ type MobilePosTab = 'scan' | 'catalog' | 'customers' | 'bills';
 export const MobilePosAppPage: React.FC = () => {
   const { activeStore } = useStore();
   const { posSession } = useAuth();
+  if (!posSession) return <PosLoginGate title="Mobile Ordering & Barcode POS Login" />;
   return <Handheld key={activeStore?.id + ':' + posSession?.user.id} />;
 };
 

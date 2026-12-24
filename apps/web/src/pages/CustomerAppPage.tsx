@@ -1,3 +1,4 @@
+import { FloatingCart } from '../components/FloatingCart';
 import { catalogueFilters } from '../lib/catalogue';
 import './surfaces.css';
 import { useSearchParams } from 'react-router-dom';
@@ -16,7 +17,6 @@ import {
   Printer,
   RotateCcw,
   ShoppingBag,
-  ShoppingCart,
   Sparkles,
   User,
 } from 'lucide-react';
@@ -57,9 +57,9 @@ export const CustomerAppPage: React.FC = () => {
   const [authPrompt, setAuthPrompt] = useState<string | null>(null);
   const [pendingAdd, setPendingAdd] = useState<{ product: Product; qty: number } | null>(null);
 
-  const [customerName, setCustomerName] = useState(() => customerSession?.user.name ?? 'Ananya Sharma');
-  const [customerPhone, setCustomerPhone] = useState(() => customerSession?.user.phone ?? '+91 98450 11223');
-  const [address, setAddress] = useState('14 HAL 3rd Stage, Domlur, Bengaluru');
+  const [customerName, setCustomerName] = useState(() => customerSession?.user.name ?? '');
+  const [customerPhone, setCustomerPhone] = useState(() => customerSession?.user.phone ?? '');
+  const [address, setAddress] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'CARD' | 'COD'>('UPI');
   const [placing, setPlacing] = useState(false);
 
@@ -73,25 +73,22 @@ export const CustomerAppPage: React.FC = () => {
   }, [bill]);
 
   useEffect(() => {
-    if (customerSession) {
-      setCustomerName(customerSession.user.name);
-      setCustomerPhone(customerSession.user.phone);
+    setCustomerName(customerSession?.user.name ?? '');
+    setCustomerPhone(customerSession?.user.phone ?? '');
+    setAddress(customerSession?.user.email === 'ananya@aureliapos.io'
+      ? '14 HAL 3rd Stage, Domlur, Bengaluru' : '');
+    if (!customerSession) {
+      setCart([]);
+      setPendingAdd(null);
+      setPrintOrder(null);
     }
   }, [customerSession]);
 
   async function refreshCustomerFeed(storeId: string) {
     const request = ++feedRequest.current;
     if (!customerSession) return;
-    const [o, d] = await Promise.all([
-      api.getOrders(storeId),
-      api.getDeliveries({ storeId }),
-    ]);
+    const { orders: mine, deliveries: trips } = await api.getCustomerHistory(storeId, customerSession.token);
     if (feedRequest.current !== request) return;
-    // The feeds are store-wide. Show only the signed-in customer's bills and their deliveries.
-    const phone = customerSession.user.phone.replace(/\D/g, '');
-    const mine = o.orders.filter(order => phone && order.customerPhone.replace(/\D/g, '') === phone);
-    const orderIds = new Set(mine.map(order => order.id));
-    const trips = d.deliveries.filter(trip => orderIds.has(trip.orderId));
     setOrders(mine);
     setDeliveries(trips);
     setActiveDelivery(prev => trips.find(trip => trip.id === prev?.id) ?? trips[0] ?? null);
@@ -696,16 +693,15 @@ export const CustomerAppPage: React.FC = () => {
           )}
         </div>
 
-        {/* Bottom 5-Tab App Navigation (48px+ touch targets) */}
+        {/* Bottom app navigation (48px+ touch targets) */}
         <nav
           aria-label="Customer App Tabs"
-          className="bg-white border-t border-slate-200 grid grid-cols-5 px-1 py-1.5 shrink-0"
+          className="bg-white border-t border-slate-200 grid grid-cols-4 px-1 py-1.5 shrink-0"
         >
           {(
             [
               { id: 'home', label: 'Home', icon: Home },
               { id: 'browse', label: 'Shop', icon: Grid },
-              { id: 'cart', label: `Cart${cartSummary.count ? ` (${cartSummary.count})` : ''}`, icon: ShoppingCart },
               { id: 'track', label: 'GPS', icon: Navigation },
               { id: 'wallet', label: 'Account', icon: User },
             ] as const
@@ -724,6 +720,12 @@ export const CustomerAppPage: React.FC = () => {
           ))}
         </nav>
       </div>
+
+      <FloatingCart
+        count={tab === 'cart' || printOrder || showSplash ? 0 : cartSummary.count}
+        onOpen={() => setTab('cart')}
+        bottomOffset={82}
+      />
 
       {printOrder && (
         <PrintBillModal

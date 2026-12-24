@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { requireRole } from './auth.js';
+import { Router, type RequestHandler } from 'express';
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
@@ -10,12 +11,16 @@ import type { RealtimeHub } from '../ws/hub.js';
 export function createDeliveriesRouter(db: DatabaseSync, hub: RealtimeHub): Router {
   const router = Router();
 
-  router.get('/drivers', (_req, res) => {
+  router.get('/drivers', requireRole(db, 'DRIVER', 'POS_CASHIER', 'STORE_MANAGER'), (_req, res) => {
     const rows = db.prepare('SELECT * FROM drivers ORDER BY name ASC').all() as Array<Record<string, unknown>>;
     res.json({ drivers: rows.map(mapDriverRow) });
   });
 
-  router.patch('/drivers/:id/status', (req, res) => {
+  router.patch('/drivers/:id/status', requireRole(db, 'DRIVER'), (req, res) => {
+    if (req.params.id !== res.locals.user.driverId) {
+      res.status(403).json({ error: 'Select your own driver profile' });
+      return;
+    }
     const schema = z.object({ isOnline: z.boolean() });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -35,11 +40,15 @@ export function createDeliveriesRouter(db: DatabaseSync, hub: RealtimeHub): Rout
     res.json({ driver: mapDriverRow(row) });
   });
 
-  router.get('/deliveries', (req, res) => {
+  router.get('/deliveries', requireRole(db, 'POS_CASHIER', 'STORE_MANAGER', 'DRIVER'), (req, res) => {
     const storeId = req.query.storeId ? String(req.query.storeId) : null;
     const driverId = req.query.driverId ? String(req.query.driverId) : null;
     const orderId = req.query.orderId ? String(req.query.orderId) : null;
 
+    if (res.locals.user.role === 'DRIVER' && (!driverId || driverId !== res.locals.user.driverId)) {
+      res.status(403).json({ error: 'Select your own delivery queue' });
+      return;
+    }
     let sql = `
       SELECT d.*, s.vertical as store_vertical, o.grand_total as order_grand_total,
              (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = d.order_id) as order_items_count
@@ -76,7 +85,7 @@ export function createDeliveriesRouter(db: DatabaseSync, hub: RealtimeHub): Rout
     res.json({ deliveries });
   });
 
-  router.get('/deliveries/:id', (req, res) => {
+  router.get('/deliveries/:id', requireRole(db, 'CUSTOMER', 'POS_CASHIER', 'STORE_MANAGER'), (req, res) => {
     const row = db
       .prepare(`
         SELECT d.*, s.vertical as store_vertical, o.grand_total as order_grand_total,
@@ -87,7 +96,9 @@ export function createDeliveriesRouter(db: DatabaseSync, hub: RealtimeHub): Rout
         WHERE d.id = ? OR d.order_id = ? OR d.order_number = ?
       `)
       .get(req.params.id, req.params.id, req.params.id) as Record<string, unknown> | undefined;
-    if (!row) {
+    if (!row || (res.locals.user.role === 'CUSTOMER' && !db.prepare(
+      'SELECT 1 FROM order_accounts WHERE order_id = ? AND user_id = ?'
+    ).get(String(row.order_id), res.locals.user.id))) {
       res.status(404).json({ error: 'Delivery not found' });
       return;
     }
@@ -98,10 +109,28 @@ export function createDeliveriesRouter(db: DatabaseSync, hub: RealtimeHub): Rout
         .all(String(row.id)) as Array<Record<string, unknown>>
     ).map(mapGpsPointRow);
 
-    res.json({ delivery: mapDeliveryRow(row, pts) });
+    const delivery = mapDeliveryRow(row, pts);
+    if (res.locals.user.role === 'CUSTOMER') {
+      delivery.pickupOtp = '';
+      delivery.riderPayout = 0;
+      delivery.collectedRef = null;
+    }
+    res.json({ delivery });
   });
 
-  router.post('/deliveries/:id/assign', (req, res) => {
+  const staff = requireRole(db, 'POS_CASHIER', 'STORE_MANAGER');
+  const rider = requireRole(db, 'DRIVER');
+  const assigned: RequestHandler = (req, res, next) => {
+    const assignment = db.prepare('SELECT id FROM deliveries WHERE id = ? AND driver_id = ?')
+      .get(String(req.params.id), res.locals.user.driverId);
+    if (!assignment) {
+      res.status(404).json({ error: 'Delivery not found in your queue' });
+      return;
+    }
+    next();
+  };
+
+  router.post('/deliveries/:id/assign', staff, (req, res) => {
     const schema = z.object({ driverId: z.string().min(1) });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -144,7 +173,7 @@ export function createDeliveriesRouter(db: DatabaseSync, hub: RealtimeHub): Rout
     res.json({ delivery });
   });
 
-  router.post('/deliveries/:id/status', (req, res) => {
+  router.post('/deliveries/:id/status', staff, (req, res) => {
     const schema = z.object({
       status: z.enum(['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'IN_TRANSIT', 'ARRIVING', 'DELIVERED', 'DECLINED', 'FAILED']),
     });
@@ -191,7 +220,7 @@ export function createDeliveriesRouter(db: DatabaseSync, hub: RealtimeHub): Rout
   });
 
   // High-accuracy GPS location ping with server-side Kalman smoothing & outlier rejection
-  router.post('/deliveries/:id/location', (req, res) => {
+  router.post('/deliveries/:id/location', rider, assigned, (req, res) => {
     const schema = z.object({
       lat: z.number().min(-90).max(90),
       lng: z.number().min(-180).max(180),
@@ -314,7 +343,7 @@ export function createDeliveriesRouter(db: DatabaseSync, hub: RealtimeHub): Rout
   });
 
   // Rider accepts a delivery assignment
-  router.post('/deliveries/:id/accept', (req, res) => {
+  router.post('/deliveries/:id/accept', rider, assigned, (req, res) => {
     const now = new Date().toISOString();
     const info = db
       .prepare(`UPDATE deliveries SET status = 'ACCEPTED', accepted_at = ?, updated_at = ? WHERE id = ?`)
@@ -333,7 +362,7 @@ export function createDeliveriesRouter(db: DatabaseSync, hub: RealtimeHub): Rout
   });
 
   // Rider enters Store/Supermarket/Warehouse Pickup OTP & confirms "Yes, product taken"
-  router.post('/deliveries/:id/pickup', (req, res) => {
+  router.post('/deliveries/:id/pickup', rider, assigned, (req, res) => {
     const schema = z.object({
       pickupOtp: z.string().min(4).max(8),
       confirmedTaken: z.boolean().refine((v) => v === true, 'Must confirm product taken from store/warehouse'),
@@ -380,7 +409,7 @@ export function createDeliveriesRouter(db: DatabaseSync, hub: RealtimeHub): Rout
   });
 
   // Complete delivery with Customer OTP + optional COD Payment Collection & Order Close
-  router.post('/deliveries/:id/complete', (req, res) => {
+  router.post('/deliveries/:id/complete', rider, assigned, (req, res) => {
     const schema = z.object({
       otpCode: z.string().min(4).max(8),
       podSignedBy: z.string().min(1).default('Customer'),

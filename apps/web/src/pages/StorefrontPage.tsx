@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Wordmark, AppLinks } from '../components/WorkspaceShell';
+import { Wordmark, MobileNavigation } from '../components/WorkspaceShell';
 import { CategoryMenu } from '../components/CategoryMenu';
+import { FloatingCart } from '../components/FloatingCart';
 import './storefront.css';
+import './shop-nav.css';
 import { catalogueFilters } from '../lib/catalogue';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  CheckCircle2,
+  House, LayoutGrid, ListFilter, Menu, CheckCircle2,
   ChevronDown,
   Images,
   LogIn,
@@ -65,6 +67,23 @@ export const StorefrontPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const selectedCategory = searchParams.get('category') || 'All';
   const location = useLocation();
+  const navigate = useNavigate();
+  const categoriesOpen = location.hash === '#categories';
+  const menuOpen = location.hash === '#menu';
+  const listMode = searchParams.get('view') === 'products';
+  function showCategories(open: boolean) {
+    if (open === categoriesOpen) return;
+    if (!open && location.state?.mobileMenu) navigate(-1);
+    else navigate(location.pathname+location.search+(open?'#categories':''), {
+      replace:!open || menuOpen,
+      state:open?{mobileMenu:true}:null,
+    });
+  }
+  function showPage(list: boolean) {
+    setSearch('');
+    navigate(list?'/?view=products':'/',{replace:categoriesOpen || menuOpen});
+    window.scrollTo(0,0);
+  }
   useEffect(() => {
     if (!location.hash && location.state?.browseStore) {
       setSearch('');
@@ -82,16 +101,22 @@ export const StorefrontPage: React.FC = () => {
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
 
   // Checkout state
-  const [customerName, setCustomerName] = useState(() => customerSession?.user.name ?? 'Ananya Sharma');
-  const [customerPhone, setCustomerPhone] = useState(() => customerSession?.user.phone ?? '+91 98450 11223');
+  const [customerName, setCustomerName] = useState(() => customerSession?.user.name ?? '');
+  const [customerPhone, setCustomerPhone] = useState(() => customerSession?.user.phone ?? '');
 
   useEffect(() => {
-    if (customerSession) {
-      setCustomerName(customerSession.user.name);
-      setCustomerPhone(customerSession.user.phone);
+    setCustomerName(customerSession?.user.name ?? '');
+    setCustomerPhone(customerSession?.user.phone ?? '');
+    setDeliveryAddress(customerSession?.user.email === 'ananya@aureliapos.io'
+      ? '14 HAL 3rd Stage, Domlur, Bengaluru' : '');
+    if (!customerSession) {
+      clearShoppingState();
+      setOrdersModalOpen(false);
+      setCartOpen(false);
+      setPrintOrder(null);
     }
   }, [customerSession]);
-  const [deliveryAddress, setDeliveryAddress] = useState('14 HAL 3rd Stage, Domlur, Bengaluru');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryLat, setDeliveryLat] = useState(12.9612);
   const [deliveryLng, setDeliveryLng] = useState(77.6387);
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'CARD' | 'COD'>('UPI');
@@ -106,6 +131,7 @@ export const StorefrontPage: React.FC = () => {
   const cartPanel = useRef<HTMLDialogElement>(null);
   const ordersPanel = useRef<HTMLDialogElement>(null);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
+  const [customerTrips, setCustomerTrips] = useState<DeliveryAssignment[]>([]);
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
   const [trackedDelivery, setTrackedDelivery] = useState<DeliveryAssignment | null>(null);
   const [printOrder, setPrintOrder] = useState<Order | null>(null);
@@ -144,16 +170,17 @@ export const StorefrontPage: React.FC = () => {
     }
   }, [activeStore?.id, categories, selectedCategory, searchParams, setSearchParams]);
 
-  function handleSelectCategory(cat: string) {
+  function handleSelectCategory(cat: string, list = true) {
     setSearch('');
     window.scrollTo(0,0);
-    const next = new URLSearchParams(searchParams);
+    const next = new URLSearchParams();
+    if (list) next.set('view','products');
     if (cat === 'All') {
       next.delete('category');
     } else {
       next.set('category', cat);
     }
-    setSearchParams(next, { replace: true });
+    setSearchParams(next, { replace: categoriesOpen || menuOpen });
   }
 
   const filterStrip = useRef<HTMLDivElement>(null);
@@ -355,9 +382,12 @@ export const StorefrontPage: React.FC = () => {
     setOrdersError('');
     setFetchingOrders(true);
     setRecentOrders([]);
-    const phone = customerSession.user.phone.replace(/\D/g,'');
-    api.getOrders(activeStore.id).then(({orders})=>{
-      if (current) setRecentOrders(orders.filter(o=>phone && o.customerPhone.replace(/\D/g,'')===phone));
+    setCustomerTrips([]);
+    api.getCustomerHistory(activeStore.id, customerSession.token).then(({orders, deliveries})=>{
+      if (current) {
+        setRecentOrders(orders);
+        setCustomerTrips(deliveries);
+      }
     }).catch(()=>{if(current)setOrdersError('Could not load your orders. Please reopen Orders to retry.')})
       .finally(()=>{if(current)setFetchingOrders(false)});
     return ()=>{current=false};
@@ -373,29 +403,48 @@ export const StorefrontPage: React.FC = () => {
   const featured = ['FM-1022','FM-1005','FM-1006'].map(sku=>products.find(p=>p.sku===sku)).filter((p):p is Product=>!!p);
   const slides = featured.length?featured:products.slice(0,4);
   const hero = slides[slide%slides.length];
-  const home = !search && selectedCategory==='All';
+  const home = !listMode && !search && selectedCategory==='All';
+  const activeTab = menuOpen ? 'Menu' : categoriesOpen ? 'Categories' : home ? 'Home' : 'Products';
+  function clearShoppingState(){
+    setCart([]); setTrackedDelivery(null); setCustomerTrips([]); setSlide(0);
+    setRecentOrders([]); setOrderNotice(null); setCheckoutError(''); setPendingAdd(null);
+    setDeliveryAddress(''); setDeliveryLat(12.9612); setDeliveryLng(77.6387);
+  }
 
   return (
     <div className="shop">
       <header className="shop-header no-print">
-        <div className="utility"><div className="shop-width">
-          <label><MapPin size={15}/><select aria-label="Select active store" value={activeStore.id} onChange={e=>{
-            setActiveStoreId(e.target.value); handleSelectCategory('All'); setCart([]); setTrackedDelivery(null); setSlide(0);setRecentOrders([]);setOrderNotice(null);setCheckoutError("");
-          }}>{stores.map(store=><option value={store.id} key={store.id}>{store.name}</option>)}</select><ChevronDown size={14}/></label>
-          <span>{activeStore.city}</span><AppLinks compact/>
-        </div></div>
         <div className="shop-width mainbar">
           <Wordmark/>
-          <CategoryMenu key={activeStore.id} names={categories} selected={selectedCategory} choose={handleSelectCategory} inspect={setDetailProduct}/>
-          <label className="find-products"><Search size={19}/><input type="search" value={search} aria-label="Search store products" placeholder="Search products" onChange={e=>{setSearch(e.target.value);window.scrollTo(0,0)}}/></label>
+          <label className="shop-location" title={activeStore.address}>
+            <MapPin size={19}/>
+            <span><strong>{activeStore.name}</strong><small>{activeStore.city} · {activeStore.address}</small></span>
+            <ChevronDown size={16}/>
+            <select aria-label="Select store location" value={activeStore.id} onChange={e=>{
+              setActiveStoreId(e.target.value); handleSelectCategory('All',false); clearShoppingState();
+            }}>
+              {stores.map(store=><option value={store.id} key={store.id}>{store.city} · {store.address} — {store.name}</option>)}
+            </select>
+          </label>
+          <CategoryMenu key={activeStore.id} names={categories} selected={selectedCategory} choose={handleSelectCategory}
+            inspect={setDetailProduct} open={categoriesOpen} onOpenChange={showCategories}/>
+          <label className="find-products"><Search size={19}/><input type="search" value={search} aria-label="Search store products" placeholder="Search products, categories or SKU" onChange={e=>{setSearch(e.target.value);window.scrollTo(0,0)}}/></label>
           <div className="shop-actions">
-            <button onClick={openMyOrders} aria-label="Track orders and bills"><Receipt size={20}/><span>Orders</span></button>
-            {customerSession?<button title={customerSession.user.name} aria-label="Sign out" onClick={()=>{setCart([]);setTrackedDelivery(null);setRecentOrders([]);setOrderNotice(null);logoutRole('customer')}}><LogOut size={19}/><span>Sign out</span></button>:
-              <button aria-label="Customer login or register" onClick={()=>setAuthModalOpen(true)}><LogIn size={19}/><span>Sign in</span></button>}
-            <button aria-label={`Open cart (${cartSummary.totalCount} items)`} className="basket" onClick={()=>setCartOpen(true)}><ShoppingBag size={19}/><span>Cart</span><b>{cartSummary.totalCount}</b></button>
+            <button onClick={openMyOrders} aria-label="Track orders and bills"><Receipt size={19}/><span>Orders</span></button>
+            {customerSession?<button title={customerSession.user.name} aria-label="Logout" onClick={()=>{clearShoppingState();logoutRole('customer')}}><LogOut size={18}/><span>Logout</span></button>:
+              <button aria-label="Customer login or register" onClick={()=>setAuthModalOpen(true)}><LogIn size={18}/><span>Sign in</span></button>}
           </div>
         </div>
       </header>
+      <nav className="shop-dock no-print" aria-label="Shopping navigation">
+        <button aria-current={activeTab==='Home'?'page':undefined} onClick={()=>showPage(false)}><House/>Home</button>
+        <button data-catalog-toggle="true" aria-expanded={categoriesOpen} onClick={()=>showCategories(!categoriesOpen)}><LayoutGrid/>Categories</button>
+        <button aria-current={activeTab==='Products'?'page':undefined} onClick={()=>showPage(true)}><ListFilter/>Products</button>
+        <button aria-expanded={menuOpen} aria-haspopup="dialog" onClick={()=>navigate(location.pathname+location.search+'#menu',{replace:categoriesOpen,state:{mobileMenu:true}})}><Menu/>Menu</button>
+      </nav>
+      <MobileNavigation storefront/>
+      <FloatingCart count={cartSummary.totalCount} onOpen={()=>setCartOpen(true)} bottomOffset={90}/>
+
       {home && hero && <section className="shop-width feature">
         <img key={hero.id} src={hero.imageUrl} alt={hero.name} fetchPriority="high"/>
         <div className="feature-copy">
@@ -459,7 +508,7 @@ export const StorefrontPage: React.FC = () => {
       {/* Main Catalog Area */}
       <main className="shop-width catalogue">
         <div className="catalogue-heading">
-          <h2>{search?'Search results':home?'All products':selectedCategory} <small>{filteredProducts.length}</small></h2>
+          <h2>{search?'Search results':selectedCategory==='All'?'All products':selectedCategory} <small>{filteredProducts.length}</small></h2>
           <select aria-label="Sort products" value={sort} onChange={e=>setSort(e.target.value)}>
             <option value="featured">Featured</option><option value="low">Price ↑</option><option value="high">Price ↓</option><option value="name">Name A–Z</option>
           </select>
@@ -901,14 +950,11 @@ export const StorefrontPage: React.FC = () => {
                     {ord.requiresDelivery && (
                       <button
                         type="button"
-                        onClick={async () => {
-                          try {
-                            const { delivery } = await api.getDelivery(ord.id);
-                            setTrackedDelivery(delivery);
-                            setOrdersModalOpen(false);
-                          } catch {
-                            setOrdersError('Tracking is not available for this order yet.');
-                          }
+                        onClick={()=>{
+                          const delivery=customerTrips.find(trip=>trip.orderId===ord.id);
+                          if (!delivery){setOrdersError('Tracking is not available for this order yet.');return}
+                          setTrackedDelivery(delivery);setOrdersModalOpen(false);
+                          window.scrollTo(0,0);
                         }}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-orange-50 text-orange-800 border border-orange-200 text-xs font-semibold hover:bg-orange-100 cursor-pointer"
                       >
