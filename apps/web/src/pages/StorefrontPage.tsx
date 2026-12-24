@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Wordmark, AppLinks } from '../components/WorkspaceShell';
+import { CategoryMenu } from '../components/CategoryMenu';
+import './storefront.css';
+import { useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   ChevronDown,
@@ -15,11 +18,9 @@ import {
   Search,
   ShoppingBag,
   ShoppingCart,
-  Sparkles,
-  Store,
+  ArrowRight, ChevronLeft, ChevronRight,
   Tag,
-  Truck,
-  User,
+  Receipt,
   X,
 } from 'lucide-react';
 import type { DeliveryAssignment, Order, Product } from '@aurelia/shared';
@@ -67,6 +68,8 @@ export const StorefrontPage: React.FC = () => {
     const urlCat = searchParams.get('category') || 'All';
     setSelectedCategory(urlCat);
   }, [searchParams]);
+  const [slide,setSlide] = useState(0);
+  const [sort,setSort] = useState('featured');
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [cartItemsExpanded, setCartItemsExpanded] = useState(true);
@@ -142,6 +145,8 @@ export const StorefrontPage: React.FC = () => {
 
   function handleSelectCategory(cat: string) {
     setSelectedCategory(cat);
+    setSearch('');
+    window.scrollTo(0,0);
     const next = new URLSearchParams(searchParams);
     if (cat === 'All') {
       next.delete('category');
@@ -153,7 +158,7 @@ export const StorefrontPage: React.FC = () => {
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((p) => {
+    const matches = products.filter((p) => {
       if (selectedCategory !== 'All' && p.category !== selectedCategory) return false;
       if (!q) return true;
       return (
@@ -163,7 +168,11 @@ export const StorefrontPage: React.FC = () => {
         p.description.toLowerCase().includes(q)
       );
     });
-  }, [products, selectedCategory, search]);
+    if (sort==='low') matches.sort((a,b)=>a.price-b.price);
+    if (sort==='high') matches.sort((a,b)=>b.price-a.price);
+    if (sort==='name') matches.sort((a,b)=>a.name.localeCompare(b.name));
+    return matches;
+  }, [products, selectedCategory, search,sort]);
 
   const cartSummary = useMemo(() => {
     let subtotal = 0;
@@ -329,142 +338,46 @@ export const StorefrontPage: React.FC = () => {
   }
 
   const cur = activeStore.currencySymbol || '₹';
+  const featured = ['FM-1022','FM-1005','FM-1006'].map(sku=>products.find(p=>p.sku===sku)).filter((p):p is Product=>!!p);
+  const slides = featured.length?featured:products.slice(0,4);
+  const hero = slides[slide%slides.length];
+  const home = !search && selectedCategory==='All';
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Store Switcher & Hero */}
-      <section className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-900 text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 lg:py-10">
-          {/* Multi-Store Switcher Strip */}
-          <div className="flex flex-wrap items-center gap-2 mb-6">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-200 mr-1">
-              <Store className="w-3.5 h-3.5" />
-              Select Retail Storefront:
-            </span>
-            {stores.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => {
-                  setActiveStoreId(s.id);
-                  handleSelectCategory('All');
-                  setCart([]);
-                  setTrackedDelivery(null);
-                }}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-                  s.id === activeStore.id
-                    ? 'bg-white text-emerald-950 shadow-sm'
-                    : 'bg-white/10 text-emerald-100 hover:bg-white/20'
-                }`}
-              >
-                {s.name}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid lg:grid-cols-12 gap-6 items-center">
-            <div className="lg:col-span-8">
-              <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/20 border border-emerald-400/30 px-3 py-1 text-xs font-semibold text-emerald-200 mb-3">
-                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                {VERTICAL_BADGE[activeStore.vertical] ?? 'Retail Store'} · {activeStore.city}
-              </div>
-              <h1 className="font-heading text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white">
-                {activeStore.name}
-              </h1>
-              <p className="mt-2.5 text-slate-200 text-base sm:text-lg max-w-2xl">
-                {activeStore.tagline}
-              </p>
-
-              {/* Search Bar + Quick Actions */}
-              <div className="mt-6 flex flex-col sm:flex-row gap-3">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={`Search ${activeStore.name} products, SKUs, categories...`}
-                    aria-label="Search store products"
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-white text-slate-900 placeholder:text-slate-400 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-400 shadow-lg"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={openMyOrders}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-sm font-bold shadow-lg transition cursor-pointer shrink-0"
-                >
-                  <Truck className="w-4 h-4" />
-                  Track Orders & Bills
-                </button>
-              </div>
-            </div>
-
-            <div className="lg:col-span-4 bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl p-4 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between text-emerald-200 font-semibold">
-                <span>Live Connected Storefront</span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  Sync Active
-                </span>
-              </div>
-              <div className="text-slate-100">
-                <div className="font-semibold text-sm">{activeStore.address}</div>
-                <div className="text-slate-300 mt-0.5">
-                  {activeStore.taxLabel}IN: <span className="font-mono">{activeStore.taxId}</span>
-                </div>
-              </div>
-              <div className="pt-2 border-t border-white/15 flex flex-wrap gap-2">
-                {customerSession ? (
-                  <div className="w-full flex items-center justify-between gap-2 rounded-lg bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-1.5">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                      <User className="w-3.5 h-3.5 text-emerald-300" />
-                      {customerSession.user.name}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCart([]);
-                        logoutRole('customer');
-                      }}
-                      className="inline-flex items-center gap-1 text-emerald-100 hover:text-white font-semibold cursor-pointer"
-                    >
-                      <LogOut className="w-3 h-3" />
-                      Logout
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setAuthModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-emerald-950 font-bold hover:bg-emerald-50 transition cursor-pointer"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    Customer Login / Register
-                  </button>
-                )}
-                <Link
-                  to="/pos"
-                  className="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold transition"
-                >
-                  Open POS Register
-                </Link>
-                <Link
-                  to="/customer-app"
-                  className="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold transition"
-                >
-                  Customer Mobile App
-                </Link>
-                <Link
-                  to="/delivery-app"
-                  className="px-2.5 py-1.5 rounded-lg bg-orange-500/85 hover:bg-orange-500 text-white font-semibold transition"
-                >
-                  Driver GPS App
-                </Link>
-              </div>
-            </div>
+    <div className="shop">
+      <header className="shop-header no-print">
+        <div className="utility"><div className="shop-width">
+          <label><MapPin size={15}/><select aria-label="Select active store" value={activeStore.id} onChange={e=>{
+            setActiveStoreId(e.target.value); handleSelectCategory('All'); setCart([]); setTrackedDelivery(null); setSlide(0);setRecentOrders([]);
+          }}>{stores.map(store=><option value={store.id} key={store.id}>{store.name}</option>)}</select><ChevronDown size={14}/></label>
+          <span>{activeStore.city}</span><AppLinks compact/>
+        </div></div>
+        <div className="shop-width mainbar">
+          <Wordmark/>
+          <CategoryMenu key={activeStore.id} names={categories} selected={selectedCategory} choose={handleSelectCategory} inspect={setDetailProduct}/>
+          <label className="find-products"><Search size={19}/><input type="search" value={search} aria-label="Search store products" placeholder="Search products, SKUs or categories" onChange={e=>{setSearch(e.target.value);window.scrollTo(0,0)}}/></label>
+          <div className="shop-actions">
+            <button onClick={openMyOrders} aria-label="Track orders and bills"><Receipt size={20}/><span>Orders</span></button>
+            {customerSession?<button title={customerSession.user.name} aria-label="Sign out" onClick={()=>{setCart([]);logoutRole('customer')}}><LogOut size={19}/><span>Sign out</span></button>:
+              <button aria-label="Customer login or register" onClick={()=>setAuthModalOpen(true)}><LogIn size={19}/><span>Sign in</span></button>}
+            <button aria-label={`Open cart (${cartSummary.totalCount} items)`} className="basket" onClick={()=>setCartOpen(true)}><ShoppingBag size={19}/><span>Cart</span><b>{cartSummary.totalCount}</b></button>
           </div>
         </div>
-      </section>
+      </header>
+      {home && hero && <section className="shop-width feature">
+        <img key={hero.id} src={hero.imageUrl} alt={hero.name} fetchPriority="high"/>
+        <div className="feature-copy">
+          <small>{VERTICAL_BADGE[activeStore.vertical]} &nbsp; / &nbsp; {activeStore.city}</small>
+          <h1>{activeStore.name}</h1>
+          <p>{activeStore.tagline}</p>
+          <button onClick={()=>handleSelectCategory(hero.category)}>Shop {hero.category} <ArrowRight size={18}/></button>
+        </div>
+        {slides.length>1 && <div className="slide-controls">
+          <button aria-label="Previous feature" onClick={()=>setSlide((slide+slides.length-1)%slides.length)}><ChevronLeft size={18}/></button>
+          <span>{slide%slides.length+1} / {slides.length}</span>
+          <button aria-label="Next feature" onClick={()=>setSlide((slide+1)%slides.length)}><ChevronRight size={18}/></button>
+        </div>}
+      </section>}
 
       {orderNotice && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 mt-4">
@@ -512,36 +425,27 @@ export const StorefrontPage: React.FC = () => {
       )}
 
       {/* Main Catalog Area */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-7">
-        {/* Category Filter Strip */}
-        <div className="flex flex-wrap items-center gap-2 mb-6">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => handleSelectCategory(cat)}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                selectedCategory === cat
-                  ? 'bg-emerald-700 text-white shadow-xs'
-                  : 'bg-white text-slate-700 border border-slate-200 hover:border-emerald-400'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+      <main className="shop-width catalogue">
+        <div className="catalogue-heading">
+          <h2>{search?'Search results':home?'All products':selectedCategory} <small>{filteredProducts.length}</small></h2>
+          <select aria-label="Sort products" value={sort} onChange={e=>setSort(e.target.value)}>
+            <option value="featured">Featured</option><option value="low">Price ↑</option><option value="high">Price ↓</option><option value="name">Name A–Z</option>
+          </select>
         </div>
-
+        <div className="category-strip custom-scrollbar">
+          {categories.map(cat=><button key={cat} aria-pressed={selectedCategory===cat} onClick={()=>handleSelectCategory(cat)}>{cat}</button>)}
+        </div>
         {/* Product Grid */}
         {filteredProducts.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
             <Package className="w-10 h-10 text-slate-400 mx-auto mb-3" />
             <h3 className="font-heading text-lg font-bold text-slate-800">No matching products</h3>
             <p className="text-sm text-slate-500 mt-1">
-              Try clearing your search or upload new items from the ERP Backend.
+              <button className="underline" onClick={()=>handleSelectCategory('All')}>Clear filters and show all products</button>
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+          <div className="merch-grid">
             {filteredProducts.map((product) => {
               const inCart = cart.find((c) => c.product.id === product.id);
               const discountPct =
@@ -565,7 +469,7 @@ export const StorefrontPage: React.FC = () => {
                     aria-label={`View 4 photos of ${product.name}`}
                   >
                     <img
-                      src={product.imageUrl}
+                      loading="lazy" src={product.imageUrl}
                       alt={product.name}
                       className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-300"
                     />
@@ -679,27 +583,7 @@ export const StorefrontPage: React.FC = () => {
         )}
       </main>
 
-      {/* Floating Round Bottom-Right Cart Trigger (Shown When Customer/Visitor Adds Items) */}
-      {cart.length > 0 && (
-        <button
-          type="button"
-          onClick={() => setCartOpen((prev) => !prev)}
-          aria-expanded={cartOpen}
-          aria-label={`Open cart (${cartSummary.totalCount} items, ${formatMoney(cartSummary.grandTotal, cur)})`}
-          title={`View Cart (${cartSummary.totalCount} items · ${formatMoney(cartSummary.grandTotal, cur)})`}
-          className={`fixed right-4 sm:right-6 bottom-20 xl:bottom-6 z-[47] no-print w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center shadow-[0_12px_32px_rgba(4,120,87,0.42)] ring-4 ring-white transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer animate-cart-pop ${
-            cartOpen
-              ? 'bg-slate-900 text-emerald-400'
-              : 'bg-emerald-700 hover:bg-emerald-800 text-white'
-          }`}
-        >
-          <ShoppingCart className="w-6 h-6 sm:w-7 sm:h-7" />
-          <span className="absolute -top-1 -right-1 min-w-[24px] h-6 px-1.5 rounded-full bg-orange-600 text-white text-xs font-extrabold flex items-center justify-center shadow ring-2 ring-white font-mono">
-            {cartSummary.totalCount}
-          </span>
-        </button>
-      )}
-
+      <footer className="shop-width shop-footer"><strong>{activeStore.name}</strong> · {activeStore.address} · {activeStore.taxLabel}IN {activeStore.taxId}</footer>
       {/* Animated Right-Side Checkout Cart Sidebar (Slides Right-to-Left + Wraps Cards Down Smoothly) */}
       <div
         className={`fixed inset-0 z-50 flex justify-end transition-opacity duration-300 no-print ${
@@ -709,7 +593,7 @@ export const StorefrontPage: React.FC = () => {
         }`}
         role={cartOpen ? 'dialog' : undefined}
         aria-modal={cartOpen || undefined}
-        aria-hidden={!cartOpen}
+        aria-hidden={!cartOpen} inert={!cartOpen}
         aria-label="Shopping Cart Sidebar"
         onClick={(e) => {
           if (e.target === e.currentTarget) setCartOpen(false);
@@ -1050,7 +934,7 @@ export const StorefrontPage: React.FC = () => {
             setAuthPrompt(null);
           }}
           onClose={() => {
-            setAuthModalOpen(false);
+            setAuthModalOpen(false); setPendingAdd(null);
             setAuthPrompt(null);
           }}
         />

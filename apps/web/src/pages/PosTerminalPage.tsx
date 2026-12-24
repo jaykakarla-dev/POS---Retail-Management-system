@@ -1,3 +1,4 @@
+import './register.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -64,11 +65,23 @@ interface HeldBill {
   id: string;
   label: string;
   customerName: string;
+  customerPhone: string;
+  customerGstin: string;
+  cartDiscount: number;
+  deliveryAddress: string;
+  requiresDelivery: boolean;
   lines: PosLine[];
   savedAt: string;
 }
 
 export const PosTerminalPage: React.FC = () => {
+  const { activeStore } = useStore();
+  const { posSession } = useAuth();
+  if (!posSession) return <PosLoginGate />;
+  return <Register key={activeStore?.id} />;
+};
+
+const Register: React.FC = () => {
   const {
     stores,
     activeStore,
@@ -137,24 +150,6 @@ export const PosTerminalPage: React.FC = () => {
       .then((r) => setActiveShift(r.shifts.find((s) => s.status === 'OPEN') ?? null))
       .catch(() => {});
   }, [activeStore]);
-
-  // Keyboard shortcuts for pro cashier speed
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'F1') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-      } else if (e.key === 'F4' && lines.length > 0) {
-        e.preventDefault();
-        setPayModalOpen(true);
-      } else if (e.key === 'F9' && recentOrders.length > 0) {
-        e.preventDefault();
-        setPrintOrder(recentOrders[0]);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lines.length, recentOrders]);
 
   const categories = useMemo(
     () => [
@@ -229,6 +224,29 @@ export const PosTerminalPage: React.FC = () => {
     };
   }, [lines, cartDiscount, requiresDelivery]);
 
+  // Keyboard shortcuts for pro cashier speed
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (payModalOpen || printOrder || shiftModalOpen || scannerOpen || plyCalcProduct || detailProduct) return;
+      if (e.key === 'F1') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === 'F2' && lines.length) {
+        e.preventDefault();
+        holdCurrentBill();
+      } else if (e.key === 'F4' && lines.length > 0) {
+        e.preventDefault();
+        setCashTendered(String(totals.grandTotal));
+        setPayModalOpen(true);
+      } else if (e.key === 'F9' && recentOrders.length > 0) {
+        e.preventDefault();
+        setPrintOrder(recentOrders[0]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   // Sync live POS cart to Customer-Facing Pole Display via WebSocket + HTTP
   useEffect(() => {
     if (!activeStore || processing) return;
@@ -238,7 +256,7 @@ export const PosTerminalPage: React.FC = () => {
     const payload: PosCustomerDisplayState = {
       storeId: activeStore.id,
       registerId: 'REG-01',
-      cashierName: activeShift?.cashierName ?? 'Kavya M.',
+      cashierName: posSession?.user.name ?? activeShift?.cashierName ?? '',
       customerName,
       loyaltyPoints: Math.floor(totals.grandTotal / 100),
       status: payModalOpen ? 'PAYMENT' : lines.length > 0 ? 'SCANNING' : 'IDLE',
@@ -273,7 +291,7 @@ export const PosTerminalPage: React.FC = () => {
     sendWs,
   ]);
 
-  function addProductToBill(product: Product) {
+  function addProductToBill(product: Product, qty = 1) {
     setErrorMsg(null);
     setJustCompletedOrder(null);
     if (product.stockQty <= 0) {
@@ -283,7 +301,7 @@ export const PosTerminalPage: React.FC = () => {
 
     if (activeStore?.vertical === 'plywood' && product.dimensions) {
       setPlyCalcProduct(product);
-      setPlySheets(2);
+      setPlySheets(qty);
       setPlyLen(product.dimensions.lengthFt ?? 8);
       setPlyWid(product.dimensions.widthFt ?? 4);
       return;
@@ -293,14 +311,14 @@ export const PosTerminalPage: React.FC = () => {
       const idx = prev.findIndex((l) => l.product.id === product.id);
       if (idx >= 0) {
         const next = [...prev];
-        next[idx] = { ...next[idx], qty: Math.min(product.stockQty, next[idx].qty + 1) };
+        next[idx] = { ...next[idx], qty: Math.min(product.stockQty, next[idx].qty + qty) };
         return next;
       }
       return [
         ...prev,
         {
           product,
-          qty: 1,
+          qty: Math.min(product.stockQty, qty),
           discountAmt: 0,
           serialNo: product.trackSerial ? `SN-${Date.now().toString().slice(-6)}` : undefined,
         },
@@ -361,7 +379,8 @@ export const PosTerminalPage: React.FC = () => {
       {
         id: `hold-${Date.now()}`,
         label: `Parked #${prev.length + 1} (${lines.length} items)`,
-        customerName,
+        customerName, customerPhone, customerGstin,
+        cartDiscount, requiresDelivery, deliveryAddress,
         lines,
         savedAt: new Date().toLocaleTimeString('en-IN'),
       },
@@ -369,10 +388,21 @@ export const PosTerminalPage: React.FC = () => {
     ]);
     setLines([]);
     setCartDiscount(0);
+    setCustomerName('Walk-in Customer');
+    setCustomerPhone('');
+    setCustomerGstin('');
+    setRequiresDelivery(false);
+    setDeliveryAddress('');
   }
 
   function recallHeldBill(hb: HeldBill) {
+    if (lines.length) holdCurrentBill();
     setLines(hb.lines);
+    setCustomerPhone(hb.customerPhone);
+    setCustomerGstin(hb.customerGstin);
+    setCartDiscount(hb.cartDiscount);
+    setDeliveryAddress(hb.deliveryAddress);
+    setRequiresDelivery(hb.requiresDelivery);
     setCustomerName(hb.customerName);
     setHeldBills((prev) => prev.filter((x) => x.id !== hb.id));
   }
@@ -382,7 +412,16 @@ export const PosTerminalPage: React.FC = () => {
     setProcessing(true);
     setErrorMsg(null);
     try {
-      const cashTend = Number(cashTendered) || totals.grandTotal;
+      const cashTend = Number(cashTendered);
+      if (paymentMethod === 'CASH' && cashTend < totals.grandTotal) {
+        throw new Error('Cash received is less than the amount due.');
+      }
+      if (paymentMethod === 'SPLIT') {
+        const parts = [splitCash, splitCard, splitUpi].map(Number);
+        if (parts.some(v => v < 0) || round2(parts.reduce((sum, v) => sum + v, 0)) !== totals.grandTotal) {
+          throw new Error('Enter non-negative amounts that add up to the amount due.');
+        }
+      }
       const breakdown: PaymentBreakdown =
         paymentMethod === 'CASH'
           ? {
@@ -448,13 +487,14 @@ export const PosTerminalPage: React.FC = () => {
   const cur = activeStore.currencySymbol || '₹';
 
   return (
-    <div className="xl:h-[calc(100vh-57px)] xl:overflow-hidden lg:h-[calc(100vh-121px)] lg:overflow-hidden min-h-[calc(100dvh-8.5rem)] bg-slate-100 flex flex-col">
+    <div className="register-shell flex flex-col">
       {/* POS Top Register Bar */}
-      <div className="shrink-0 bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800">
+      <div className="register-tools shrink-0 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800">
         <div className="flex flex-wrap items-center gap-3">
           <select
             value={activeStore.id}
             onChange={(e) => {
+              if ((lines.length || heldBills.length) && !window.confirm('Changing stores clears the current and held bills. Continue?')) return;
               setActiveStoreId(e.target.value);
               setLines([]);
               setSelectedCategory('All');
@@ -486,7 +526,7 @@ export const PosTerminalPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition"
           >
             <Monitor className="w-3.5 h-3.5" />
-            Launch Customer View
+            Customer display
             <ExternalLink className="w-3 h-3" />
           </Link>
         </div>
@@ -498,7 +538,7 @@ export const PosTerminalPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 px-3 py-1.5 text-xs font-bold text-white transition cursor-pointer"
           >
             <Layers className="w-3.5 h-3.5" />
-            Load 22-Item Long Bill
+            Sample bill
           </button>
 
           {recentOrders[0] && (
@@ -508,7 +548,7 @@ export const PosTerminalPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5 text-emerald-400" />
-              Print Last Bill (F9)
+              Last bill · F9
             </button>
           )}
 
@@ -539,7 +579,7 @@ export const PosTerminalPage: React.FC = () => {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Scan Barcode, enter SKU or search product (F1)..."
+                placeholder="Search products or scan a barcode · F1"
                 aria-label="POS Barcode or Product Search"
                 className="w-full pl-10 pr-4 py-2 rounded-xl bg-white border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
@@ -561,11 +601,12 @@ export const PosTerminalPage: React.FC = () => {
           </form>
 
           {/* Categories */}
-          <div className="shrink-0 flex flex-wrap lg:flex-nowrap items-center gap-1.5 lg:overflow-x-auto custom-scrollbar lg:pb-1">
+          <div className="register-filters shrink-0 flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
             {categories.map((cat) => (
               <button
                 key={cat}
                 type="button"
+                aria-pressed={selectedCategory === cat}
                 onClick={() => setSelectedCategory(cat)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
                   selectedCategory === cat
@@ -597,57 +638,35 @@ export const PosTerminalPage: React.FC = () => {
           )}
 
           {/* Product Quick-Tap Grid (Smooth Independent Scroll Container) */}
-          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 pr-1.5 content-start">
-            {filteredProducts.map((prod) => (
-              <div
-                key={prod.id}
-                onClick={() => addProductToBill(prod)}
-                className="text-left bg-white hover:bg-emerald-50/70 border border-slate-200 hover:border-emerald-400 rounded-xl p-2 transition flex flex-col justify-between shadow-2xs cursor-pointer"
-              >
-                <div>
-                  <img
-                    src={prod.imageUrl}
-                    alt={prod.name}
-                    className="w-full h-20 object-cover rounded-lg bg-slate-100 border border-slate-100 mb-1.5"
-                  />
-                  <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
-                    <span>{prod.sku}</span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDetailProduct(prod);
-                        }}
-                        title="View 4 Product Images"
-                        className="p-1 rounded bg-slate-100 hover:bg-slate-900 hover:text-white text-slate-700 cursor-pointer"
-                      >
-                        <Images className="w-3 h-3" />
-                      </button>
-                      <span
-                        className={
-                          prod.stockQty <= prod.reorderLevel
-                            ? 'text-orange-700 font-bold'
-                            : 'text-emerald-700 font-semibold'
-                        }
-                      >
-                        {prod.stockQty} {prod.unit}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="font-semibold text-xs text-slate-900 mt-1 line-clamp-2 leading-snug">
-                    {prod.name}
-                  </div>
-                </div>
-                <div className="mt-2 pt-2 border-t border-slate-100 flex items-baseline justify-between">
-                  <span className="font-heading font-extrabold text-sm text-slate-900">
-                    {formatMoney(prod.price, cur)}
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-500">
-                    +{prod.taxRate}% {activeStore.taxLabel}
-                  </span>
-                </div>
+          <div className="register-shelf custom-scrollbar">
+            {!filteredProducts.length && (
+              <div className="col-span-full text-center py-10 text-slate-600 text-sm">
+                No products found.
+                <button type="button" className="ml-2 font-bold text-emerald-800" onClick={() => { setSearch(''); setSelectedCategory('All'); }}>Reset filters</button>
               </div>
+            )}
+            {filteredProducts.map(prod => (
+              <article key={prod.id} className="register-product">
+                <button type="button" className="register-add" onClick={() => addProductToBill(prod)}
+                  aria-label={`Add ${prod.name} to bill`} disabled={prod.stockQty <= 0}>
+                  <img src={prod.imageUrl} alt="" loading="lazy" />
+                  <span className="flex justify-between text-[11px] text-slate-500">
+                    {prod.sku}
+                    <span className={prod.stockQty <= prod.reorderLevel ? 'text-orange-800' : 'text-emerald-800'}>
+                      {prod.stockQty > 0 ? `${prod.stockQty} ${prod.unit}` : 'Sold out'}
+                    </span>
+                  </span>
+                  <span className="line-clamp-2 font-semibold leading-snug">{prod.name}</span>
+                  <span className="flex items-center gap-1.5 mt-auto pt-1">
+                    <strong className="font-heading text-base text-emerald-900">{formatMoney(prod.price, cur)}</strong>
+                    <span className="text-[10px] text-slate-500">+{prod.taxRate}% {activeStore.taxLabel}</span>
+                    <Plus size={16} className="ml-auto text-emerald-700" />
+                  </span>
+                </button>
+                <button type="button" aria-label={`View photos of ${prod.name}`} className="register-gallery" onClick={() => setDetailProduct(prod)}>
+                  <Images size={16} />
+                </button>
+              </article>
             ))}
           </div>
 
@@ -655,7 +674,7 @@ export const PosTerminalPage: React.FC = () => {
           <div className="shrink-0 bg-white rounded-xl border border-slate-200 p-2.5">
             <div className="flex items-center justify-between mb-2">
               <h3 className="font-heading font-bold text-xs uppercase tracking-wider text-slate-600">
-                Recent POS & Store Invoices (Click to Print Long Thermal Bill)
+                Recent invoices
               </h3>
               <button
                 type="button"
@@ -687,12 +706,12 @@ export const PosTerminalPage: React.FC = () => {
         </div>
 
         {/* Right: Active Bill Cart & Tender Controls (Non-scrolling outer pane) */}
-        <div className="lg:col-span-5 min-w-0 min-h-0 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+        <div className="register-bill lg:col-span-5 min-w-0 min-h-0 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
           <div className="shrink-0 p-3.5 border-b border-slate-200 bg-slate-50 space-y-2">
             <div className="flex items-center justify-between">
               <h2 className="font-heading font-bold text-base text-slate-900 flex items-center gap-2">
                 <ShoppingBag className="w-4 h-4 text-emerald-700" />
-                Active Bill ({lines.length} lines)
+                Current bill <span className="bill-count">{lines.length}</span>
               </h2>
               <div className="flex items-center gap-1.5">
                 <button
@@ -793,7 +812,7 @@ export const PosTerminalPage: React.FC = () => {
                 className="rounded border-slate-300 text-emerald-700"
               />
               <Truck className="w-3.5 h-3.5 text-orange-600" />
-              Dispatch Home Delivery with Live Driver GPS
+              Home delivery with GPS
             </label>
             {requiresDelivery && (
               <input
@@ -814,9 +833,10 @@ export const PosTerminalPage: React.FC = () => {
           {/* Bill Line Items */}
           <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-slate-100 px-4">
             {lines.length === 0 ? (
-              <div className="py-16 text-center text-slate-400 text-xs">
-                <Search className="w-8 h-8 mx-auto mb-2 opacity-60" />
-                Scan barcode or tap items on the left to build bill.
+              <div className="register-empty">
+                <ShoppingBag size={32} />
+                <strong>Ready for your first item</strong>
+                Scan a barcode or select a product.
               </div>
             ) : (
               lines.map((line, idx) => {
@@ -936,7 +956,7 @@ export const PosTerminalPage: React.FC = () => {
           </div>
 
           {/* Totals & Pay CTA */}
-          <div className="shrink-0 p-3.5 border-t border-slate-200 bg-slate-50 space-y-1.5 text-xs">
+          <div className="register-totals shrink-0 p-3.5 border-t border-slate-200 space-y-1.5 text-xs">
             <div className="flex justify-between">
               <span>Taxable Subtotal</span>
               <span className="font-mono font-semibold">{formatMoney(totals.subtotal, cur)}</span>
@@ -955,6 +975,7 @@ export const PosTerminalPage: React.FC = () => {
                 className="w-20 px-2 py-1 rounded border border-slate-300 bg-white font-mono text-right text-xs"
               />
             </div>
+            {totals.deliveryFee > 0 && <div className="flex justify-between"><span>Delivery fee</span><span>{formatMoney(totals.deliveryFee, cur)}</span></div>}
             {totals.totalMrpSavings > 0 && (
               <div className="flex justify-between text-emerald-700 font-bold">
                 <span>Customer Savings Today</span>
@@ -962,7 +983,7 @@ export const PosTerminalPage: React.FC = () => {
               </div>
             )}
             <div className="flex justify-between items-baseline pt-2 border-t border-slate-300">
-              <span className="font-heading text-base font-bold text-slate-900">NET PAYABLE</span>
+              <span className="font-heading text-base font-bold text-slate-900">Total due</span>
               <span className="font-heading text-2xl font-extrabold text-emerald-800 font-mono">
                 {formatMoney(totals.grandTotal, cur)}
               </span>
@@ -976,7 +997,7 @@ export const PosTerminalPage: React.FC = () => {
               }}
               className="w-full py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white font-bold text-sm shadow transition cursor-pointer"
             >
-              Checkout & Print Bill (F4)
+              Checkout & print · F4
             </button>
           </div>
         </div>
@@ -1181,6 +1202,7 @@ export const PosTerminalPage: React.FC = () => {
               </div>
             )}
 
+            {errorMsg && <div role="alert" className="text-sm text-red-800">{errorMsg}</div>}
             <button
               type="button"
               disabled={processing}
@@ -1288,7 +1310,7 @@ export const PosTerminalPage: React.FC = () => {
         <ProductDetailModal
           product={detailProduct}
           store={activeStore}
-          onAddToCart={(p) => addProductToBill(p)}
+          onAddToCart={addProductToBill}
           onClose={() => setDetailProduct(null)}
         />
       )}

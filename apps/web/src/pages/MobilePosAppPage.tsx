@@ -1,3 +1,4 @@
+import './register.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Barcode,
@@ -41,6 +42,12 @@ import { ProductDetailModal } from '../components/products/ProductDetailModal';
 type MobilePosTab = 'scan' | 'catalog' | 'customers' | 'bills';
 
 export const MobilePosAppPage: React.FC = () => {
+  const { activeStore } = useStore();
+  const { posSession } = useAuth();
+  return <Handheld key={activeStore?.id + ':' + posSession?.user.id} />;
+};
+
+const Handheld: React.FC = () => {
   const {
     stores,
     activeStore,
@@ -178,16 +185,21 @@ export const MobilePosAppPage: React.FC = () => {
 
   const cur = activeStore.currencySymbol || '₹';
 
-  function addProductToBill(product: Product) {
+  function addProductToBill(product: Product, qty = 1) {
+    const current = cart.find(c => c.product.id === product.id)?.qty ?? 0;
+    if (current + qty > product.stockQty) {
+      setErrorMsg(`Only ${product.stockQty} ${product.unit} available for ${product.name}.`);
+      return;
+    }
     setErrorMsg(null);
     setCart((prev) => {
       const existing = prev.find((c) => c.product.id === product.id);
       if (existing) {
         return prev.map((c) =>
-          c.product.id === product.id ? { ...c, qty: c.qty + 1 } : c
+          c.product.id === product.id ? { ...c, qty: Math.min(product.stockQty, c.qty + qty) } : c
         );
       }
-      return [{ product, qty: 1 }, ...prev];
+      return [{ product, qty }, ...prev];
     });
     showBanner(`Added ${product.name} (${product.barcode})`);
   }
@@ -302,7 +314,7 @@ export const MobilePosAppPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-dvh bg-slate-900 py-2 px-1.5 sm:py-5 sm:px-3 flex flex-col items-center justify-start">
+    <div className="handheld-register">
       {showSplash && (
         <SplashScreen
           variant="pos"
@@ -312,7 +324,7 @@ export const MobilePosAppPage: React.FC = () => {
       )}
 
       {/* Handheld Mobile POS App Frame */}
-      <div className="w-full max-w-[430px] bg-slate-50 rounded-2xl sm:rounded-[34px] border sm:border-[7px] border-slate-800 shadow-2xl overflow-hidden flex flex-col min-h-[calc(100dvh-8.5rem)] sm:h-[820px] sm:min-h-0 sm:max-h-[calc(100dvh-5rem)]">
+      <div className="handheld-frame">
         {/* App Top Header */}
         <header className="bg-emerald-950 text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -325,6 +337,7 @@ export const MobilePosAppPage: React.FC = () => {
               <select
                 value={activeStore.id}
                 onChange={(e) => {
+                  if (cart.length && !window.confirm('Changing stores clears the current bill. Continue?')) return;
                   setCart([]);
                   setActiveStoreId(e.target.value);
                 }}
@@ -390,10 +403,10 @@ export const MobilePosAppPage: React.FC = () => {
                   <div>
                     <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-300 flex items-center gap-1">
                       <Sparkles className="w-3 h-3" />
-                      Walk-In Handheld Ordering
+                      Quick entry
                     </div>
                     <h2 className="font-heading font-bold text-sm mt-0.5">
-                      Scan Product Barcode to Bill
+                      Scan to bill
                     </h2>
                   </div>
                   <button
@@ -432,7 +445,7 @@ export const MobilePosAppPage: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1">
                     <Users className="w-3.5 h-3.5 text-emerald-700" />
-                    Walk-In Customer (Mobile Optional)
+                    Customer details
                   </span>
                   {selectedCustomerId && (
                     <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full flex items-center gap-1">
@@ -537,7 +550,7 @@ export const MobilePosAppPage: React.FC = () => {
                       return (
                         <div
                           key={c.product.id}
-                          className="py-2 flex items-center justify-between gap-2 text-xs"
+                          className="py-2 flex flex-col gap-2 text-xs"
                         >
                           <div className="min-w-0">
                             <div className="font-semibold text-slate-900 truncate">
@@ -547,7 +560,7 @@ export const MobilePosAppPage: React.FC = () => {
                               {formatMoney(c.product.price, cur)} × {c.qty} · {c.product.barcode}
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0 justify-between">
                             <button
                               type="button"
                               onClick={() =>
@@ -569,7 +582,7 @@ export const MobilePosAppPage: React.FC = () => {
                               onClick={() =>
                                 setCart((prev) =>
                                   prev.map((i) =>
-                                    i.product.id === c.product.id ? { ...i, qty: i.qty + 1 } : i
+                                    i.product.id === c.product.id ? { ...i, qty: Math.min(i.product.stockQty, i.qty + 1) } : i
                                   )
                                 )
                               }
@@ -650,11 +663,11 @@ export const MobilePosAppPage: React.FC = () => {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                    Quick Tap Items
+                    Quick picks
                   </span>
                   <span className="text-[11px] text-slate-400">{filteredProducts.length} SKUs</span>
                 </div>
-                <div className="flex flex-wrap gap-1.5 pb-1">
+                <div className="flex gap-1.5 pb-1 overflow-x-auto custom-scrollbar">
                   {categories.map((cat) => (
                     <button
                       key={cat}
@@ -713,13 +726,13 @@ export const MobilePosAppPage: React.FC = () => {
                   className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
                 />
               </div>
-              <div className="flex flex-wrap gap-1.5 pb-1">
+              <div className="flex gap-1.5 pb-1 overflow-x-auto custom-scrollbar">
                 {categories.map((cat) => (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setSelectedCategory(cat)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
                       selectedCategory === cat
                         ? 'bg-emerald-700 text-white'
                         : 'bg-white border border-slate-200 text-slate-700'
@@ -977,7 +990,7 @@ export const MobilePosAppPage: React.FC = () => {
           product={detailProduct}
           store={activeStore}
           onAddToCart={(prod, qty) => {
-            for (let i = 0; i < qty; i++) addProductToBill(prod);
+            addProductToBill(prod, qty);
           }}
           onClose={() => setDetailProduct(null)}
         />
