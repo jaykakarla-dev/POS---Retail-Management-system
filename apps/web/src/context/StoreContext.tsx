@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { CategoryItem, Product, StoreProfile } from '@aurelia/shared';
 import { api } from '../lib/api';
 
@@ -27,7 +27,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Ignore responses from a previous store or an older refresh of this catalogue.
+  const productRequest = useRef(0);
+  const categoryRequest = useRef(0);
+  const selectedStore = useRef(activeStoreId);
   const setActiveStoreId = useCallback((id: string) => {
+    if (id !== selectedStore.current) {
+      selectedStore.current = id;
+      productRequest.current++;
+      categoryRequest.current++;
+      setProducts([]);
+      setCategories([]);
+      setError(null);
+    }
     setActiveStoreIdState(id);
     localStorage.setItem('aurelia_active_store', id);
   }, []);
@@ -53,21 +65,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const activeStore = stores.find((s) => s.id === activeStoreId) ?? stores[0] ?? null;
 
   const refreshProducts = useCallback(async () => {
-    if (!activeStore) return;
+    if (!activeStore || activeStore.id !== selectedStore.current) return;
+    const request = ++productRequest.current;
     try {
       const { products: list } = await api.getProducts({ storeId: activeStore.id });
+      if (request !== productRequest.current) return;
       setProducts(list);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load products');
+      if (request === productRequest.current) setError(err instanceof Error ? err.message : 'Failed to load products');
     }
   }, [activeStore]);
 
   const refreshCategories = useCallback(async () => {
-    if (!activeStore) return;
+    if (!activeStore || activeStore.id !== selectedStore.current) return;
+    const request = ++categoryRequest.current;
     try {
       const { categories: list } = await api.getCategories(activeStore.id);
-      setCategories(list);
+      if (request === categoryRequest.current) setCategories(list);
     } catch {
       // keep existing categories
     }

@@ -110,3 +110,15 @@
 .merch-grid article>div>div:last-child>div:last-child{justify-content:space-between}
 }
 @media(max-width:365px){.mainbar{gap:5px}.shop-actions{gap:0}.shop .wordmark{font-size:17px;gap:4px}.browse{font-size:12px;padding-inline:5px}.shop-actions .basket{padding-inline:5px}}
+.checkout-dialog,.orders-dialog{border:none;padding:0;outline:none;color:var(--ink)}
+.checkout-dialog{margin:0 0 0 auto;width:min(448px,100vw);max-width:none;height:100dvh;max-height:none;background:white}
+.checkout-dialog[open]{animation:checkout-enter .22s ease-out}
+.checkout-dialog button[aria-label]{min-width:40px;min-height:40px;display:grid;place-items:center}
+.checkout-dialog input,.checkout-dialog textarea{width:100%;min-height:44px;font-size:14px}
+.checkout-dialog button[aria-pressed]{min-height:44px}
+.orders-dialog{margin:auto;border-radius:18px;width:min(94vw,760px)}
+.checkout-dialog::backdrop,.orders-dialog::backdrop{background:#061e19a6;backdrop-filter:blur(3px)}
+body:has(:is(.checkout-dialog,.orders-dialog)[open]){overflow:hidden}
+@keyframes checkout-enter{from{transform:translateX(100%)}to{transform:none}}
+@media(max-height:540px){.checkout-dialog aside{overflow:auto}.checkout-dialog aside>div{flex:none;overflow:visible}}
+@media(min-width:901px){.category-menu{display:flex;align-items:center;height:100%}.department span,.item-link span{overflow-wrap:anywhere}.preview-tile{min-height:310px}.departments{grid-template-columns:30% 36% minmax(0,1fr)}}

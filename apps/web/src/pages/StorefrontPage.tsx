@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Wordmark, AppLinks } from '../components/WorkspaceShell';
 import { CategoryMenu } from '../components/CategoryMenu';
 import './storefront.css';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   ChevronDown,
@@ -62,12 +62,14 @@ export const StorefrontPage: React.FC = () => {
   const { customerSession, logoutRole } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get('category') || 'All');
-
+  const selectedCategory = searchParams.get('category') || 'All';
+  const location = useLocation();
   useEffect(() => {
-    const urlCat = searchParams.get('category') || 'All';
-    setSelectedCategory(urlCat);
-  }, [searchParams]);
+    if (!location.hash && location.state?.browseStore) {
+      setSearch('');
+      window.scrollTo(0,0);
+    }
+  }, [location]);
   const [slide,setSlide] = useState(0);
   const [sort,setSort] = useState('featured');
   const [cart, setCart] = useState<CartEntry[]>([]);
@@ -96,20 +98,24 @@ export const StorefrontPage: React.FC = () => {
   const [orderNotice, setOrderNotice] = useState<string | null>(null);
 
   // Orders & Live Tracking state
+  const [checkoutError,setCheckoutError] = useState('');
+  const [ordersError,setOrdersError] = useState('');
+  const [fetchingOrders,setFetchingOrders] = useState(false);
+  const [requestOrders,setRequestOrders] = useState(false);
+  const cartPanel = useRef<HTMLDialogElement>(null);
+  const ordersPanel = useRef<HTMLDialogElement>(null);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
   const [trackedDelivery, setTrackedDelivery] = useState<DeliveryAssignment | null>(null);
   const [printOrder, setPrintOrder] = useState<Order | null>(null);
 
   useEffect(() => {
-    if (!cartOpen) return;
-    setCartItemsExpanded(true);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCartOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cartOpen]);
+    const panel = cartOpen ? cartPanel.current : ordersModalOpen ? ordersPanel.current : null;
+    if (!panel) return;
+    if (cartOpen) setCartItemsExpanded(true);
+    panel.showModal();
+    return () => panel.close();
+  }, [cartOpen,ordersModalOpen]);
 
   // Live WebSocket updates for tracked delivery
   useRealtimeChannel(
@@ -136,7 +142,7 @@ export const StorefrontPage: React.FC = () => {
 
   useEffect(() => {
     if (selectedCategory !== 'All' && categories.length > 1 && !categories.includes(selectedCategory)) {
-      setSelectedCategory('All');
+
       const next = new URLSearchParams(searchParams);
       next.delete('category');
       setSearchParams(next, { replace: true });
@@ -144,7 +150,7 @@ export const StorefrontPage: React.FC = () => {
   }, [activeStore?.id, categories, selectedCategory, searchParams, setSearchParams]);
 
   function handleSelectCategory(cat: string) {
-    setSelectedCategory(cat);
+
     setSearch('');
     window.scrollTo(0,0);
     const next = new URLSearchParams(searchParams);
@@ -258,7 +264,8 @@ export const StorefrontPage: React.FC = () => {
   }
 
   function handleUseCurrentLocation() {
-    if (!navigator.geolocation) return;
+    if (!navigator.geolocation) { setCheckoutError('Location unavailable. Enter your delivery address.'); return; }
+    setCheckoutError('');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setDeliveryLat(Number(pos.coords.latitude.toFixed(6)));
@@ -268,7 +275,7 @@ export const StorefrontPage: React.FC = () => {
         );
       },
       () => {
-        // fallback stays untouched
+        setCheckoutError('Could not access GPS. Check the delivery address before placing your order.');
       },
       { enableHighAccuracy: true, timeout: 5000 }
     );
@@ -282,6 +289,11 @@ export const StorefrontPage: React.FC = () => {
       setAuthModalOpen(true);
       return;
     }
+    if (!customerName.trim() || !customerPhone.trim() || !deliveryAddress.trim()) {
+      setCheckoutError('Enter a name, phone and delivery address.');
+      return;
+    }
+    setCheckoutError('');
     setSubmitting(true);
     setOrderNotice(null);
     try {
@@ -306,30 +318,43 @@ export const StorefrontPage: React.FC = () => {
       setCartOpen(false);
       setOrderNotice(`Order ${order.orderNumber} placed! Live GPS delivery dispatched.`);
       await refreshProducts();
-      if (deliveryId) {
-        const { delivery } = await api.getDelivery(deliveryId);
-        setTrackedDelivery(delivery);
-      }
       setPrintOrder(order);
+      if (deliveryId) {
+        try {
+          const { delivery } = await api.getDelivery(deliveryId);
+          setTrackedDelivery(delivery);
+        } catch {
+          setOrderNotice(`Order ${order.orderNumber} placed. Open Orders to retry tracking.`);
+        }
+      }
     } catch (err) {
-      setOrderNotice(err instanceof Error ? err.message : 'Checkout failed');
+      setCheckoutError(err instanceof Error ? err.message : 'Checkout failed');
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function openMyOrders() {
-    if (!activeStore) return;
-    setOrdersModalOpen(true);
-    const [{ orders }, { deliveries }] = await Promise.all([
-      api.getOrders(activeStore.id),
-      api.getDeliveries({ storeId: activeStore.id }),
-    ]);
-    setRecentOrders(orders);
-    if (deliveries.length > 0 && !trackedDelivery) {
-      setTrackedDelivery(deliveries[0]);
-    }
+  function openMyOrders() {
+    if (!customerSession) {
+      setRequestOrders(true);
+      setAuthPrompt('Sign in to view your orders and bills.');
+      setAuthModalOpen(true);
+    } else setOrdersModalOpen(true);
   }
+
+  useEffect(() => {
+    if (!ordersModalOpen || !activeStore || !customerSession) return;
+    let current = true;
+    setOrdersError('');
+    setFetchingOrders(true);
+    setRecentOrders([]);
+    const phone = customerSession.user.phone.replace(/\D/g,'');
+    api.getOrders(activeStore.id).then(({orders})=>{
+      if (current) setRecentOrders(orders.filter(o=>phone && o.customerPhone.replace(/\D/g,'')===phone));
+    }).catch(()=>{if(current)setOrdersError('Could not load your orders. Please reopen Orders to retry.')})
+      .finally(()=>{if(current)setFetchingOrders(false)});
+    return ()=>{current=false};
+  }, [ordersModalOpen,activeStore,customerSession]);
 
   if (!activeStore) {
     return (
@@ -348,17 +373,17 @@ export const StorefrontPage: React.FC = () => {
       <header className="shop-header no-print">
         <div className="utility"><div className="shop-width">
           <label><MapPin size={15}/><select aria-label="Select active store" value={activeStore.id} onChange={e=>{
-            setActiveStoreId(e.target.value); handleSelectCategory('All'); setCart([]); setTrackedDelivery(null); setSlide(0);setRecentOrders([]);
+            setActiveStoreId(e.target.value); handleSelectCategory('All'); setCart([]); setTrackedDelivery(null); setSlide(0);setRecentOrders([]);setOrderNotice(null);setCheckoutError("");
           }}>{stores.map(store=><option value={store.id} key={store.id}>{store.name}</option>)}</select><ChevronDown size={14}/></label>
           <span>{activeStore.city}</span><AppLinks compact/>
         </div></div>
         <div className="shop-width mainbar">
           <Wordmark/>
           <CategoryMenu key={activeStore.id} names={categories} selected={selectedCategory} choose={handleSelectCategory} inspect={setDetailProduct}/>
-          <label className="find-products"><Search size={19}/><input type="search" value={search} aria-label="Search store products" placeholder="Search products, SKUs or categories" onChange={e=>{setSearch(e.target.value);window.scrollTo(0,0)}}/></label>
+          <label className="find-products"><Search size={19}/><input type="search" value={search} aria-label="Search store products" placeholder="Search products" onChange={e=>{setSearch(e.target.value);window.scrollTo(0,0)}}/></label>
           <div className="shop-actions">
             <button onClick={openMyOrders} aria-label="Track orders and bills"><Receipt size={20}/><span>Orders</span></button>
-            {customerSession?<button title={customerSession.user.name} aria-label="Sign out" onClick={()=>{setCart([]);logoutRole('customer')}}><LogOut size={19}/><span>Sign out</span></button>:
+            {customerSession?<button title={customerSession.user.name} aria-label="Sign out" onClick={()=>{setCart([]);setTrackedDelivery(null);setRecentOrders([]);setOrderNotice(null);logoutRole('customer')}}><LogOut size={19}/><span>Sign out</span></button>:
               <button aria-label="Customer login or register" onClick={()=>setAuthModalOpen(true)}><LogIn size={19}/><span>Sign in</span></button>}
             <button aria-label={`Open cart (${cartSummary.totalCount} items)`} className="basket" onClick={()=>setCartOpen(true)}><ShoppingBag size={19}/><span>Cart</span><b>{cartSummary.totalCount}</b></button>
           </div>
@@ -556,7 +581,7 @@ export const StorefrontPage: React.FC = () => {
                           <span className="px-2.5 font-mono text-xs font-bold">{inCart.qty}</span>
                           <button
                             type="button"
-                            onClick={() => updateCartQty(product.id, 1)}
+                            disabled={inCart.qty>=product.stockQty} onClick={() => updateCartQty(product.id, 1)}
                             aria-label={`Increase quantity of ${product.name}`}
                             className="p-2 hover:bg-emerald-800 rounded-r-xl cursor-pointer"
                           >
@@ -585,15 +610,8 @@ export const StorefrontPage: React.FC = () => {
 
       <footer className="shop-width shop-footer"><strong>{activeStore.name}</strong> · {activeStore.address} · {activeStore.taxLabel}IN {activeStore.taxId}</footer>
       {/* Animated Right-Side Checkout Cart Sidebar (Slides Right-to-Left + Wraps Cards Down Smoothly) */}
-      <div
-        className={`fixed inset-0 z-50 flex justify-end transition-opacity duration-300 no-print ${
-          cartOpen
-            ? 'opacity-100 pointer-events-auto bg-slate-950/55 backdrop-blur-xs'
-            : 'opacity-0 pointer-events-none bg-slate-950/0'
-        }`}
-        role={cartOpen ? 'dialog' : undefined}
-        aria-modal={cartOpen || undefined}
-        aria-hidden={!cartOpen} inert={!cartOpen}
+      <dialog ref={cartPanel} onCancel={()=>setCartOpen(false)}
+        className="checkout-dialog no-print"
         aria-label="Shopping Cart Sidebar"
         onClick={(e) => {
           if (e.target === e.currentTarget) setCartOpen(false);
@@ -660,7 +678,7 @@ export const StorefrontPage: React.FC = () => {
                     />
                   </button>
 
-                  <div
+                  <div inert={!cartItemsExpanded}
                     className={`grid transition-[grid-template-rows] duration-300 ease-out ${
                       cartItemsExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
                     }`}
@@ -717,7 +735,7 @@ export const StorefrontPage: React.FC = () => {
                                 <span className="px-2 font-mono text-xs font-bold">{entry.qty}</span>
                                 <button
                                   type="button"
-                                  onClick={() => updateCartQty(entry.product.id, 1)}
+                                  disabled={entry.qty>=entry.product.stockQty} onClick={() => updateCartQty(entry.product.id, 1)}
                                   aria-label={`Add one ${entry.product.name}`}
                                   className="p-1.5 hover:bg-slate-200/70 rounded-r-lg cursor-pointer"
                                 >
@@ -741,14 +759,14 @@ export const StorefrontPage: React.FC = () => {
                       required
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Full Name"
+                      aria-label="Full name" autoComplete="name" placeholder="Full name"
                       className="px-3 py-2 rounded-lg border border-slate-300 text-xs"
                     />
                     <input
                       required
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
-                      placeholder="Phone"
+                      aria-label="Phone" autoComplete="tel" type="tel" placeholder="Phone"
                       className="px-3 py-2 rounded-lg border border-slate-300 text-xs"
                     />
                   </div>
@@ -757,7 +775,7 @@ export const StorefrontPage: React.FC = () => {
                     rows={2}
                     value={deliveryAddress}
                     onChange={(e) => setDeliveryAddress(e.target.value)}
-                    placeholder="Full Delivery Address"
+                    aria-label="Full delivery address" autoComplete="street-address" placeholder="Full delivery address"
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-600 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
@@ -781,7 +799,7 @@ export const StorefrontPage: React.FC = () => {
                         <button
                           key={m}
                           type="button"
-                          onClick={() => setPaymentMethod(m)}
+                          aria-pressed={paymentMethod===m} onClick={() => setPaymentMethod(m)}
                           className={`py-2 rounded-lg text-xs font-bold border transition cursor-pointer ${
                             paymentMethod === m
                               ? 'bg-emerald-700 text-white border-emerald-700'
@@ -822,6 +840,7 @@ export const StorefrontPage: React.FC = () => {
                 <span>Total Payable</span>
                 <span className="font-mono">{formatMoney(cartSummary.grandTotal, cur)}</span>
               </div>
+              {checkoutError && <p role="alert" className="text-red-800 font-semibold">{checkoutError}</p>}
               <button
                 type="submit"
                 form="store-checkout-form"
@@ -833,11 +852,11 @@ export const StorefrontPage: React.FC = () => {
             </div>
           )}
         </aside>
-      </div>
+      </dialog>
 
       {/* Orders & Tracking Modal */}
       {ordersModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4">
+        <dialog aria-label="Your orders" ref={ordersPanel} onCancel={()=>setOrdersModalOpen(false)} className="orders-dialog">
           <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
               <h2 className="font-heading font-bold text-lg">
@@ -845,13 +864,14 @@ export const StorefrontPage: React.FC = () => {
               </h2>
               <button
                 type="button"
-                onClick={() => setOrdersModalOpen(false)}
+                aria-label="Close orders" onClick={() => setOrdersModalOpen(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-5 divide-y divide-slate-200">
+              {ordersError ? <p role="alert" className="text-red-800">{ordersError}</p> : fetchingOrders ? <p>Loading orders…</p> : !recentOrders.length && <p>No orders yet for this store.</p>}
               {recentOrders.map((ord) => (
                 <div key={ord.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -880,7 +900,7 @@ export const StorefrontPage: React.FC = () => {
                             setTrackedDelivery(delivery);
                             setOrdersModalOpen(false);
                           } catch {
-                            // no delivery
+                            setOrdersError('Tracking is not available for this order yet.');
                           }
                         }}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-orange-50 text-orange-800 border border-orange-200 text-xs font-semibold hover:bg-orange-100 cursor-pointer"
@@ -891,7 +911,7 @@ export const StorefrontPage: React.FC = () => {
                     )}
                     <button
                       type="button"
-                      onClick={() => setPrintOrder(ord)}
+                      onClick={() => {setOrdersModalOpen(false);setPrintOrder(ord)}}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer"
                     >
                       <Printer className="w-3.5 h-3.5" />
@@ -902,7 +922,7 @@ export const StorefrontPage: React.FC = () => {
               ))}
             </div>
           </div>
-        </div>
+        </dialog>
       )}
 
       {printOrder && (
@@ -927,6 +947,7 @@ export const StorefrontPage: React.FC = () => {
           storeId={activeStore.id}
           promptMessage={authPrompt}
           onSuccess={() => {
+            if (requestOrders) setOrdersModalOpen(true);
             if (pendingAdd) {
               applyCartAddition(pendingAdd.product, pendingAdd.qty);
               setPendingAdd(null);
@@ -934,7 +955,7 @@ export const StorefrontPage: React.FC = () => {
             setAuthPrompt(null);
           }}
           onClose={() => {
-            setAuthModalOpen(false); setPendingAdd(null);
+            setAuthModalOpen(false); setPendingAdd(null); setRequestOrders(false);
             setAuthPrompt(null);
           }}
         />
