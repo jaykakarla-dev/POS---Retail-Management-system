@@ -107,8 +107,14 @@ export function FloatingCart({ count, onOpen, bottomOffset }: CartProps) {
         }}
         onPointerUp={e => {
           const next = point(e);
+          const touchTap = !next && e.pointerType === 'touch' && drag.current?.id === e.pointerId;
           if (next) setDock({ x: next.x < 0.5 ? 0 : 1, y: next.y });
           cancel(e);
+          // Mobile browsers may suppress the synthetic click after a drag.
+          if (touchTap) {
+            skipClick.current = true;
+            onOpen();
+          }
         }}
         onLostPointerCapture={cancel}
         onPointerCancel={cancel}

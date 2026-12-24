@@ -157,3 +157,17 @@
 .category-strip::-webkit-scrollbar { display:none }
 .category-controls:not(:has(>button)) .category-strip {background:none}
 @media(prefers-reduced-motion:no-preference){ .category-strip { scroll-behavior:smooth } }
+
+.checkout-line > .flex-1 {min-width:min(130px,100%)}
+@media(max-width:420px){
+  .checkout-line {gap:8px}
+  .checkout-line > img {width:48px;height:52px}
+  .checkout-line > div:last-child {margin-inline:auto}
+}
+@media(max-width:365px) {
+  .shop .store-menu-search .find-products input::placeholder {color:transparent}
+  .shop .store-menu-search .find-products:has(input:placeholder-shown):not(:focus-within)::after {
+    content:'Search store'; position:absolute;left:40px;font-size:14px;pointer-events:none;
+  }
+  .shop .store-menu-search .find-products {position:relative}
+}

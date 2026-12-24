@@ -143,3 +143,12 @@
     background: linear-gradient(to bottom, var(--fill) var(--progress-y), var(--rail) var(--progress-y));
   }
 }
+
+@media screen {
+  body [data-scroll-rail] {
+    background-image: linear-gradient(to bottom, var(--fill) var(--progress-y), var(--rail) var(--progress-y));
+    background-position: right top;
+    background-size: 4px 100%;
+    background-repeat: no-repeat;
+  }
+}

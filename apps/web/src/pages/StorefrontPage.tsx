@@ -789,7 +789,7 @@ export const StorefrontPage: React.FC = () => {
                           return (
                             <div
                               key={entry.product.id}
-                              className="p-2.5 rounded-xl border border-slate-200 bg-white shadow-2xs flex flex-wrap sm:flex-nowrap items-center gap-3"
+                              className="checkout-line p-2.5 rounded-xl border border-slate-200 bg-white shadow-2xs flex flex-wrap items-center gap-3"
                             >
                               <img
                                 src={entry.product.imageUrl}
