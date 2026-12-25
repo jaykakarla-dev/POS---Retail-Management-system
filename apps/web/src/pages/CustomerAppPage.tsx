@@ -2,7 +2,6 @@ import { ShoppingDock } from '../components/ShoppingDock';
 import { useOpenProfile } from '../components/ProfileEntry';
 import { BasketSummary } from '../components/BasketSummary';
 import { useStoreCart } from '../lib/useStoreCart';
-import { FloatingCart } from '../components/FloatingCart';
 import { catalogueFilters } from '../lib/catalogue';
 import './surfaces.css';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -616,17 +615,12 @@ export const CustomerAppPage: React.FC = () => {
         </div>
 
         {tab !== 'cart' && !showSplash && !printOrder && (
-          <BasketSummary cart={cart} currency={cur} customerApp onOpen={() => setTab('cart')} />
+          <BasketSummary onClear={() => setCart([])} cart={cart} currency={cur} customerApp onOpen={() => setTab('cart')} />
         )}
         <ShoppingDock active={tab === 'home' ? 'Home' : tab === 'browse' ? 'Products' : null}
           onProfile={visitProfile} onPage={products => setTab(products ? 'browse' : 'home')} />
       </div>
 
-      <FloatingCart
-        count={tab === 'cart' || printOrder || showSplash ? 0 : cartSummary.count}
-        onOpen={() => setTab('cart')}
-        bottomOffset={158}
-      />
 
       {printOrder && (
         <PrintBillModal

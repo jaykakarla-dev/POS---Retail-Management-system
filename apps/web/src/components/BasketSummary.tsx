@@ -1,5 +1,5 @@
 import { calculateLineItem, round2, type Product } from '@aurelia/shared';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
 import { formatMoney } from './print/ThermalReceipt';
 import './basket-summary.css';
 
@@ -7,10 +7,11 @@ interface BasketSummaryProps {
   cart: Array<{ product: Product; qty: number }>;
   currency: string;
   onOpen: () => void;
+  onClear: () => void;
   customerApp?: boolean;
 }
 
-export function BasketSummary({ cart, currency, onOpen, customerApp = false }: BasketSummaryProps) {
+export function BasketSummary({ cart, currency, onOpen, onClear, customerApp = false }: BasketSummaryProps) {
   const entries = cart.filter(({ qty }) => qty > 0);
   if (!entries.length) return null;
 
@@ -33,9 +34,8 @@ export function BasketSummary({ cart, currency, onOpen, customerApp = false }: B
   const names = recent.map(({ product }) => product.name).join(', ');
 
   return (
-    <button
-      type="button"
-      className={`basket-summary no-print${customerApp ? ' basket-summary-app' : ''}`}
+    <div className={`basket-summary no-print${customerApp ? ' basket-summary-app' : ''}`}>
+    <button type="button" className="basket-open"
       onClick={onOpen}
       aria-label={`View cart, ${count}, subtotal ${amount} before delivery`}
     >
@@ -54,5 +54,7 @@ export function BasketSummary({ cart, currency, onOpen, customerApp = false }: B
       </span>
       <ChevronRight aria-hidden="true" size={19} />
     </button>
+    <button type="button" className="basket-clear" aria-label="Clear cart" onClick={onClear}><X size={19}/></button>
+    </div>
   );
 }

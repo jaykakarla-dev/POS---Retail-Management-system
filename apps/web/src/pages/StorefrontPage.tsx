@@ -6,7 +6,6 @@ import { useStoreCart } from '../lib/useStoreCart';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Wordmark, MobileNavigation } from '../components/WorkspaceShell';
 import { CategoryMenu } from '../components/CategoryMenu';
-import { FloatingCart } from '../components/FloatingCart';
 import './storefront.css';
 import './shop-nav.css';
 import { catalogueFilters } from '../lib/catalogue';
@@ -430,8 +429,7 @@ export const StorefrontPage: React.FC = () => {
         setSearchParams({ view: 'products', q: q.trim() }, { replace: true });
         window.scrollTo(0, 0);
       }} />
-      <BasketSummary cart={cart} currency={cur} onOpen={() => setCartOpen(true)} />
-      <FloatingCart count={cartSummary.totalCount} onOpen={()=>setCartOpen(true)} bottomOffset={164}/>
+      <BasketSummary onClear={() => setCart([])} cart={cart} currency={cur} onOpen={() => setCartOpen(true)} />
 
       {home && hero && <section className="shop-width feature">
         <img key={hero.id} src={hero.imageUrl} alt={hero.name} fetchPriority="high"/>

@@ -6,7 +6,7 @@
   padding: 8px 12px;
   border-radius: 18px;
   border: 1px solid #c2ddc0;
-  background: linear-gradient(110deg, #f5ffec, #e2f6cd);
+  background: #e9f9d7;
   color: #103f30;
   box-shadow: 0 5px 19px #123a292b, inset 0 1px 2px #fff;
   text-align: left;
@@ -27,13 +27,6 @@
 }
 .shop:has(.basket-summary) main :is(a, button, input, select) {
   scroll-margin-bottom: calc(172px + env(safe-area-inset-bottom));
-}
-.basket-summary:hover {
-  background: #e2f7c5;
-  border-color: #8db899;
-}
-.basket-summary:active {
-  box-shadow: inset 2px 3px 7px #123a2933, inset -1px -1px 5px #fff;
 }
 .basket-photos {
   display: flex;
@@ -74,7 +67,7 @@
 }
 .basket-value small { color: #39594d; font-size: 11px; }
 .basket-value b { font-size: 16px; font-weight: 750; }
-.basket-summary > svg {
+.basket-open > svg {
   flex-shrink: 0;
   width: 34px;
   height: 34px;
@@ -99,7 +92,7 @@
 @media (max-width: 620px) {
   .basket-summary:not(.basket-summary-app) { bottom: calc(76px + env(safe-area-inset-bottom)); }
   .basket-summary { padding-inline: 10px; gap: 9px; }
-  .basket-summary > svg { width: 30px; height: 30px; padding: 5px; }
+  .basket-open > svg { width: 30px; height: 30px; padding: 5px; }
 }
 @media (max-width: 430px) {
   .basket-photos img:nth-child(3) { display: none; }
@@ -116,10 +109,13 @@
   .basket-summary:not(.basket-summary-app) { bottom: calc(60px + env(safe-area-inset-bottom)); }
   .basket-summary, .customer-phone > .basket-summary-app { min-height: 48px; padding-block: 4px; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .basket-summary { animation: basket-arrive .21s ease-out; }
-  @keyframes basket-arrive {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
+
+.retail-workspace .basket-summary, .retail-workspace .basket-summary > button {
+  background:#e9f9d7; opacity:1; filter:none; transition:none; transform:none;
 }
+.retail-workspace .basket-summary {gap:2px;padding:5px 6px 5px 10px}
+.basket-open {display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:46px;text-align:left}
+.basket-clear {flex:none;display:grid;place-items:center;width:44px;height:44px;border-left:1px solid #bfd7b3}
+.basket-clear:hover {color:#a62c21}
+@media(max-width:430px){.basket-open {gap:6px}.basket-open > svg {width:24px;height:24px;padding:4px}}
+@media(max-width:365px){.basket-open .basket-photos {display:none}}
