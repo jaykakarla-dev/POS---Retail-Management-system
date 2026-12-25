@@ -1,3 +1,4 @@
+import { ProfilePage } from './pages/ProfilePage';
 import { watchScrollProgress } from './lib/scrollProgress';
 import React, { useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
@@ -34,6 +35,7 @@ export const App: React.FC = () => {
           <WorkspaceShell>
             <Routes>
               <Route path="/" element={<StorefrontPage />} />
+              <Route path="/profile" element={<ProfilePage />} />
               <Route path="/pos" element={<PosTerminalPage />} />
               <Route path="/mobile-pos" element={<MobilePosAppPage />} />
               <Route path="/customer-view" element={<CustomerViewPage />} />

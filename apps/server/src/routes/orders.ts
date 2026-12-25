@@ -88,22 +88,22 @@ export function createOrdersRouter(db: DatabaseSync, hub: RealtimeHub): Router {
   }
 
   router.get('/customer/history', requireRole(db, 'CUSTOMER'), (req, res) => {
-    const storeId = req.query.storeId;
-    if (typeof storeId !== 'string' || !storeId.trim()) {
+    const storeId = req.query.storeId ?? null;
+    if (storeId !== null && (typeof storeId !== 'string' || !storeId.trim())) {
       res.status(400).json({ error: 'Select a store' });
       return;
     }
     const rows = db.prepare(`
       SELECT o.* FROM orders o JOIN order_accounts a ON a.order_id = o.id
-      WHERE a.user_id = ? AND o.store_id = ? ORDER BY o.created_at DESC LIMIT 100
-    `).all(res.locals.user.id, storeId);
+      WHERE a.user_id = ? AND (? IS NULL OR o.store_id = ?) ORDER BY o.created_at DESC LIMIT 100
+    `).all(res.locals.user.id, storeId, storeId);
     const trips = db.prepare(`
       SELECT d.*, s.vertical AS store_vertical, o.grand_total AS order_grand_total,
              (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = d.order_id) AS order_items_count
       FROM deliveries d JOIN orders o ON d.order_id = o.id AND d.store_id = o.store_id
       JOIN stores s ON s.id = o.store_id JOIN order_accounts a ON a.order_id = o.id
-      WHERE a.user_id = ? AND o.store_id = ? ORDER BY d.updated_at DESC LIMIT 60
-    `).all(res.locals.user.id, storeId);
+      WHERE a.user_id = ? AND (? IS NULL OR o.store_id = ?) ORDER BY d.updated_at DESC LIMIT 60
+    `).all(res.locals.user.id, storeId, storeId);
     const points = db.prepare('SELECT * FROM delivery_gps_points WHERE delivery_id = ? ORDER BY recorded_at ASC LIMIT 200');
     const deliveries = trips.map(row => ({
       ...mapDeliveryRow(row, points.all(String(row.id)).map(mapGpsPointRow)),

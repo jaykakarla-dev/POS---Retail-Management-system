@@ -8,6 +8,7 @@ interface RoleSession {
 }
 
 interface AuthContextValue {
+  checkingCustomer: boolean;
   customerSession: RoleSession | null;
   posSession: RoleSession | null;
   driverSession: RoleSession | null;
@@ -55,6 +56,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Never grant a role from a cached user object. Verify the token and role first.
+  const [checkingCustomer, setCheckingCustomer] = useState(true);
   const [customerSession, setCustomerSession] = useState<RoleSession | null>(null);
   const [posSession, setPosSession] = useState<RoleSession | null>(null);
   const [driverSession, setDriverSession] = useState<RoleSession | null>(null);
@@ -72,6 +74,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (key && key !== storageKey) continue;
         const token = loadStored(storageKey)?.token;
         setter(null);
+        if (slot === 'customer') setCheckingCustomer(!!token);
         if (!token) continue;
         const current = () => active && loadStored(storageKey)?.token === token;
         api.getMe(token).then(({ user }) => {
@@ -81,6 +84,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }).catch((error) => {
           // A connection failure is not a rejection. Leave the slot closed until revalidated.
           if (current() && !(error instanceof TypeError)) localStorage.removeItem(storageKey);
+        }).finally(() => {
+          if (active && slot === 'customer' && (!loadStored(storageKey) || current())) setCheckingCustomer(false);
         });
       }
     }
@@ -100,7 +105,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         localStorage.removeItem(STORAGE_KEYS[slot]);
       }
-      if (slot === 'customer') setCustomerSession(session);
+      if (slot === 'customer') {
+        setCheckingCustomer(false);
+        setCustomerSession(session);
+      }
       if (slot === 'pos') setPosSession(session);
       if (slot === 'driver') setDriverSession(session);
     },
@@ -153,6 +161,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   return (
     <AuthContext.Provider
       value={{
+        checkingCustomer,
         customerSession,
         posSession,
         driverSession,

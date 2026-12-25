@@ -1,3 +1,4 @@
+import { ProfileEntry, useOpenProfile } from '../components/ProfileEntry';
 import { BasketSummary } from '../components/BasketSummary';
 import { useStoreCart } from '../lib/useStoreCart';
 import { FloatingCart } from '../components/FloatingCart';
@@ -6,17 +7,13 @@ import './surfaces.css';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
-  CheckCircle2,
   Grid,
   Home,
   Images,
-  ArrowLeft,
-  ArrowRight,
   MapPin,
   Minus,
   Navigation,
   Plus,
-  Printer,
   RotateCcw,
   ShoppingBag,
   Sparkles,
@@ -33,14 +30,18 @@ import { BrandMark, SplashScreen } from '../components/brand/AureliaBrand';
 import { LiveGpsMap } from '../components/maps/LiveGpsMap';
 import { PrintBillModal } from '../components/print/PrintModal';
 import { formatMoney } from '../components/print/ThermalReceipt';
-import { QrSvg } from '../components/print/BarcodeSvg';
 import { ProductDetailModal } from '../components/products/ProductDetailModal';
 
 type AppTab = 'home' | 'browse' | 'cart' | 'track' | 'wallet';
 
 export const CustomerAppPage: React.FC = () => {
   const { stores, activeStore, products, categories: storeCategories, setActiveStoreId, refreshProducts } = useStore();
-  const { customerSession, logoutRole } = useAuth();
+  const { customerSession } = useAuth();
+  const openProfile = useOpenProfile();
+  function visitProfile() {
+    if (customerSession) openProfile();
+    else setAuthModalOpen(true);
+  }
   const [params, setParams] = useSearchParams();
   const bill = params.get('track');
   const [showSplash, setShowSplash] = useState(false);
@@ -50,7 +51,10 @@ export const CustomerAppPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const selected = location.hash.slice(1);
-  const tab: AppTab = selected === 'browse' || selected === 'cart' || selected === 'track' || selected === 'wallet'
+  useEffect(() => {
+    if (selected === 'wallet') navigate('/profile', { replace: true, state: { customerApp: true } });
+  }, [selected, navigate]);
+  const tab: AppTab = selected === 'browse' || selected === 'cart' || selected === 'track'
     ? selected : 'home';
   function setTab(next: AppTab) {
     if (next === tab) return;
@@ -61,17 +65,9 @@ export const CustomerAppPage: React.FC = () => {
   }
   const [browseCategory, setBrowseCategory] = useState('All');
   const [cart, setCart] = useStoreCart(activeStore?.id, customerSession?.user.id, products);
-  const [orders, setOrders] = useState<Order[]>([]);
   const [deliveries, setDeliveries] = useState<DeliveryAssignment[]>([]);
   const [activeDelivery, setActiveDelivery] = useState<DeliveryAssignment | null>(null);
   const [printOrder, setPrintOrder] = useState<Order | null>(null);
-  const [confirmedAdd, setConfirmedAdd] = useState<{ product: Product; qty: number } | null>(null);
-  useEffect(() => {
-    if (!confirmedAdd || !customerSession || !products.length) return;
-    const current = products.find(product => product.id === confirmedAdd.product.id);
-    if (current && current.stockQty > 0) applyAddItem(current, confirmedAdd.qty);
-    setConfirmedAdd(null);
-  }, [confirmedAdd, customerSession, products]);
 
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -107,15 +103,13 @@ export const CustomerAppPage: React.FC = () => {
   async function refreshCustomerFeed(storeId: string) {
     const request = ++feedRequest.current;
     if (!customerSession) return;
-    const { orders: mine, deliveries: trips } = await api.getCustomerHistory(storeId, customerSession.token);
+    const { deliveries: trips } = await api.getCustomerHistory(storeId, customerSession.token);
     if (feedRequest.current !== request) return;
-    setOrders(mine);
     setDeliveries(trips);
     setActiveDelivery(prev => trips.find(trip => trip.id === prev?.id) ?? trips[0] ?? null);
   }
 
   useEffect(() => {
-    setOrders([]);
     setDeliveries([]);
     setActiveDelivery(null);
     setNotice('');
@@ -275,29 +269,7 @@ export const CustomerAppPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5">
-            {customerSession ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setAddress('');
-                  logoutRole('customer');
-                }}
-                title="Sign Out"
-                className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-semibold hover:bg-white/25 cursor-pointer"
-              >
-                <ArrowRight className="w-3 h-3" />
-                Logout
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className="inline-flex items-center gap-1 rounded-full bg-white text-emerald-950 px-2.5 py-1 text-[10px] font-bold cursor-pointer"
-              >
-                <ArrowLeft className="w-3 h-3" />
-                Login
-              </button>
-            )}
+            <ProfileEntry onClick={visitProfile} />
             <button
               type="button"
               onClick={() => setShowSplash(true)}
@@ -638,81 +610,12 @@ export const CustomerAppPage: React.FC = () => {
                 </>
               ) : (
                 <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
-                  {customerSession ? 'No deliveries for this store.' : <button className="underline text-emerald-800" onClick={() => setAuthModalOpen(true)}>Sign in to track your orders</button>}
+                  {customerSession ? 'No deliveries for this store.' : 'Open Profile to track your orders.'}
                 </div>
               )}
             </div>
           )}
 
-          {tab === 'wallet' && (
-            <div className="space-y-4">
-              <div className="bg-slate-900 text-white rounded-2xl p-4 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[10px] font-mono text-emerald-300 uppercase">
-                    {customerSession ? 'Signed-In Customer' : 'Guest Session'}
-                  </div>
-                  <div className="font-heading text-lg font-bold">{customerSession?.user.name ?? 'Welcome to Aurelia'}</div>
-                  <div className="text-xs text-slate-300 mt-1 flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                    {customerSession ? (customerSession.user.loyaltyPoints ?? 0) + ' loyalty points' : 'Access your orders and receipts'}
-                  </div>
-                  <div className="mt-2">
-                    {customerSession ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAddress('');
-                          logoutRole('customer');
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/20 text-red-200 text-[11px] font-bold cursor-pointer"
-                      >
-                        <ArrowRight className="w-3 h-3" />
-                        Sign Out
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setAuthModalOpen(true)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
-                      >
-                        <ArrowLeft className="w-3 h-3" />
-                        Sign In / Register
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {customerSession && <QrSvg value={`AURELIA-LOYALTY:${customerSession.user.phone}`} size={68} />}
-              </div>
-
-              <div>
-                <h3 className="font-heading font-bold text-sm mb-2">Digital Bills & Receipts</h3>
-                <div className="space-y-2">
-                  {!orders.length && <p className="text-sm text-slate-600">No receipts to display.</p>}
-                  {orders.slice(0, 6).map((ord) => (
-                    <div
-                      key={ord.id}
-                      className="bg-white rounded-xl border border-slate-200 p-3 flex items-center justify-between text-xs"
-                    >
-                      <div>
-                        <div className="font-mono font-bold text-slate-900">{ord.orderNumber}</div>
-                        <div className="text-slate-500">
-                          {ord.items.length} items · {formatMoney(ord.grandTotal, cur)} · {ord.paymentStatus}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setPrintOrder(ord)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-semibold cursor-pointer"
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                        Bill
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
         {tab !== 'cart' && !showSplash && !printOrder && (
@@ -734,7 +637,7 @@ export const CustomerAppPage: React.FC = () => {
             <button
               key={item.id}
               type="button"
-              aria-current={tab===item.id ? 'page' : undefined} onClick={() => setTab(item.id)}
+              aria-current={tab===item.id ? 'page' : undefined} onClick={() => item.id === 'wallet' ? visitProfile() : setTab(item.id)}
               className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-bold transition cursor-pointer ${
                 tab === item.id ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500 hover:text-slate-800'
               }`}
@@ -776,10 +679,7 @@ export const CustomerAppPage: React.FC = () => {
         <CustomerAuthModal
           storeId={activeStore.id}
           promptMessage={authPrompt}
-          onSuccess={() => {
-            setConfirmedAdd(pendingAdd);
-            setAuthPrompt(null);
-          }}
+          onSuccess={accountId => openProfile(accountId, pendingAdd)}
           onClose={() => {
             setPendingAdd(null);
             setAuthModalOpen(false);

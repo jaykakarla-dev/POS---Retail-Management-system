@@ -120,9 +120,9 @@ export const api = {
     });
   },
 
-  getCustomerHistory: (storeId: string, token: string) =>
+  getCustomerHistory: (storeId: string | null, token: string) =>
     request<{ orders: Order[]; deliveries: DeliveryAssignment[] }>(
-      `/api/customer/history?storeId=${encodeURIComponent(storeId)}`,
+      storeId === null ? '/api/customer/history' : `/api/customer/history?storeId=${encodeURIComponent(storeId)}`,
       { headers: { Authorization: `Bearer ${token}` } }
     ),
 

@@ -41,7 +41,7 @@ export function AccessPanel({ children, rider = false }: { children: React.React
 export const CustomerAuthModal: React.FC<{
   storeId?: string;
   promptMessage?: string | null;
-  onSuccess?: () => void;
+  onSuccess?: (userId: string) => void;
   onClose: () => void;
 }> = ({ storeId, promptMessage, onSuccess, onClose }) => {
   const { loginRole, registerCustomer } = useAuth();
@@ -73,10 +73,9 @@ export const CustomerAuthModal: React.FC<{
     pending.current = new AbortController();
     const { signal } = pending.current;
     try {
-      if (mode === 'login') {
-        await loginRole('customer', identifier, password, 'CUSTOMER', signal);
-      } else {
-        await registerCustomer({
+      const user = mode === 'login'
+        ? await loginRole('customer', identifier, password, 'CUSTOMER', signal)
+        : await registerCustomer({
           name,
           email: identifier,
           phone,
@@ -84,9 +83,8 @@ export const CustomerAuthModal: React.FC<{
           storeId,
           address,
         }, signal);
-      }
       if (signal.aborted) return;
-      onSuccess?.();
+      onSuccess?.(user.id);
       onClose();
     } catch (err) {
       if (signal.aborted) return;

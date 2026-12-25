@@ -59,6 +59,10 @@ describe('Retail session boundaries', () => {
     const feed = await response.json() as { orders: {id: string}[], deliveries: { pickupOtp: string }[] };
     expect(feed.orders.map(o => o.id).sort()).toEqual(['ord-fm-live-002', 'ord-fm-long-001']);
     expect(feed.deliveries).toHaveLength(1);
+    const profile = api + 'customer/history';
+    expect((await fetch(profile)).status).toBe(401);
+    expect(await (await fetch(profile, { headers })).json()).toEqual(feed);
+    expect((await fetch(profile + '?storeId=', { headers })).status).toBe(400);
     expect(feed.deliveries[0].pickupOtp).toBe('');
     expect(await (await fetch(history + 'timbercraft', { headers })).json()).toEqual({ orders: [], deliveries: [] });
     expect((await fetch(api + 'orders/ord-fm-cod-004', { headers })).status).toBe(404);

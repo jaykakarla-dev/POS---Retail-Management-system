@@ -345,7 +345,7 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [pathname]);
   return (
     <div className="retail-workspace" data-route={pathname}>
-      {pathname !== '/' && pathname !== '/customer-view' && (
+      {pathname !== '/' && pathname !== '/profile' && pathname !== '/customer-view' && (
         <header className="workspace-nav no-print">
           <Wordmark />
           <AppLinks />

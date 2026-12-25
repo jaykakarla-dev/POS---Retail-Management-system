@@ -1,0 +1,129 @@
+.shop .shop-actions .profile-entry, .customer-phone > header .profile-entry {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  padding:5px 14px; min-height:44px; border-radius:16px; flex:none;
+}
+.customer-phone > header .profile-entry {background:white;color:#073f32;padding:5px 9px;gap:5px}
+.shop .shop-actions .profile-entry span {display:inline}
+.profile-entry b {
+  display:grid; place-items:center; min-width:28px; height:28px; border-radius:50%;
+  color:#103c31; background:#dff5b5; font-size:12px;
+}
+.account-page {
+  --pine:#083f32; --line:#dee8e1;
+  min-height:100dvh; background:#f4f8f5; color:#12382e; font-size:14px;
+  padding-bottom:calc(32px + env(safe-area-inset-bottom)); overflow-wrap:anywhere;
+}
+.account-page > header {background:white;border-bottom:1px solid var(--line)}
+.account-page > header > div,.account-layout {
+  margin:auto; width:min(1120px,92%);
+}
+.account-page > header > div,.account-heading,.account-filters,.account-cover,
+.account-loyalty,.order-line,.order-tools {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+.account-page > header > div {min-height:76px}
+.account-page :is(button,select) {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  background:#edf6ef;color:#07513e;font-size:14px;font-weight:650;
+  padding:8px 15px; min-height:44px; border-radius:14px;box-shadow:var(--raised);
+}
+.account-page button:hover {filter:brightness(.95)}
+.account-page button:active {box-shadow:var(--pressed)}
+.account-layout {
+  display:grid; grid-template-columns: minmax(275px, .88fr) minmax(0,2fr);
+  gap:clamp(24px,4vw,64px); align-items:start; padding-top:clamp(22px,4vw,56px);
+}
+.account-layout aside {min-width:0;position:sticky;top:24px}
+.account-card,.account-order,.account-state {
+  background:#fff; border-radius:22px; border:1px solid var(--line);
+  box-shadow:0 6px 22px #153b2d08,0 2px 4px #153b2d07;
+}
+.account-card {overflow:hidden}
+.account-cover {
+  padding:18px 22px 48px; color:white; font-weight:650; font-size:16px;
+  background:radial-gradient(circle at 92% 120%,#478261 0 26%, transparent 26.4%),
+    radial-gradient(circle at 92% 120%,#26644e 0 43%, transparent 43.4%),#083f32;
+}
+.account-cover button {background:#ffffff20;border:1px solid #ffffff40;color:#fff;box-shadow:none;font-size:13px}
+.account-person {padding:0 22px 20px}
+.account-person > b {
+  margin-top:-38px;background:#dff5b5;color:var(--pine);border:5px solid white;
+  width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font:700 25px var(--font-heading);
+}
+.account-page :is(h1,h2,h3),.order-amount strong,.order-total strong,.account-loyalty strong {
+  font-family:var(--font-heading);font-weight:700;letter-spacing:-.025em;line-height:1.2;
+}
+.account-page h1 {font-size:25px;margin:8px 0 16px}
+.account-page h2 {font-size:clamp(26px,3vw,36px)}
+.account-page h3 {font-size:18px}
+.account-person p {display:flex;gap:10px;align-items:center;color:#3f6056;margin-top:9px}
+.account-page svg {flex:none}
+.account-loyalty {border-top:1px solid var(--line);padding:16px 22px;color:#4a665d}
+.account-loyalty strong {display:block;font-size:25px;color:#075c41}
+.account-layout .account-cart,.account-state button {
+  width:100%;margin-top:18px;justify-content:flex-start;gap:14px;
+  color:white;background:var(--pine);padding:15px 20px;border-radius:18px;text-align:left;
+}
+.account-cart span {flex:1}
+.account-cart small {display:block;color:#d2e7dd; font-weight:450}
+.account-orders {min-width:0}
+.account-heading button {padding:10px;min-width:44px;background:white}
+.account-filters {margin:12px 0 18px;color:#49645b;flex-wrap:wrap}
+.account-filters select {background:white;max-width:min(100%,230px);box-shadow:var(--pressed);border:1px solid #d5e4da}
+.account-order {margin-bottom:14px}
+.account-order summary {
+  display:grid;grid-template-columns:1fr auto auto;align-items:center;
+  padding:20px 24px;gap:18px;list-style:none;cursor:pointer;border-radius:22px;
+}
+.account-order summary::-webkit-details-marker {display:none}
+.account-order summary:hover {background:#fafffa}
+.account-order summary:focus-visible {outline:3px solid #087650;outline-offset:2px}
+.account-order[open] summary > svg {transform:rotate(180deg)}
+.account-order small {display:block;color:#50695f;margin-top:5px;font-size:12px;font-weight:450}
+.order-status {
+  display:inline-block;padding:4px 9px;color:#07583f;background:#e4f6eb;border-radius:8px;
+  font-size:11px;letter-spacing:.035em;font-weight:750;margin-bottom:9px;
+}
+.order-amount {text-align:right}
+.order-amount strong,.order-total strong {font-size:20px}
+.order-body {padding:0 24px 20px}
+.order-line {border-top:1px solid var(--line);padding:13px 0;font-weight:550}
+.order-tools {flex-wrap:wrap;justify-content:flex-start; gap:10px}
+.order-tools button {font-size:13px}
+.profile-tracking p {margin:18px 0 10px}
+.account-state {padding:44px 18px;text-align:center}
+.account-page > .account-state {width:min(440px,92%);margin:40px auto}
+.account-state > svg {margin:0 auto 12px;color:#167253}
+.account-state p {color:#4c675e;margin-top:6px}
+.account-state button {justify-content:center;max-width:230px}
+@media(max-width:760px){
+  .account-layout {grid-template-columns:minmax(0,1fr);gap:24px}
+  .account-layout aside {position:static}
+  .account-page > header > div {min-height:66px}
+  .account-page > header button {font-size:12px;padding:6px 10px;gap:4px}
+  .account-page .wordmark {font-size:17px;gap:4px}
+  .account-page .wordmark img {width:28px;height:28px}
+  .account-cover {padding:10px 16px 30px}
+  .account-person {padding:0 16px 15px}
+  .account-person > b {width:62px;height:62px;font-size:20px;margin-top:-30px}
+  .account-page h1 {margin:6px 0 8px;font-size:22px}
+  .account-loyalty {padding:10px 16px}
+  .account-order summary {padding:15px;gap:10px;grid-template-columns:1fr auto}
+  .account-order summary div:first-child {grid-column:1;grid-row:1}
+  .account-order summary > svg {grid-row:1;grid-column:2}
+  .order-amount {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+  .order-body {padding:0 15px 15px}
+  .account-filters {gap:8px;font-size:13px}
+  .account-filters select {flex:1;min-width:0;font-size:13px}
+  .order-tools button {flex:1;white-space:nowrap;padding:8px 10px}
+}
+@media(max-width:365px) {
+  .account-page > header button svg {display:none}
+  .account-page > header > div {gap:4px}
+  .account-page > header button {padding-inline:7px}
+  .shop .shop-actions .profile-entry {padding-inline:10px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .account-layout,.order-body {animation:profile-enter .2s ease-out}
+  @keyframes profile-enter {from{opacity:.5;transform:translateY(5px)}}
+}

@@ -1,3 +1,4 @@
+import { ProfileEntry, useOpenProfile } from '../components/ProfileEntry';
 import { StorePicker } from '../components/StorePicker';
 import { BasketSummary } from '../components/BasketSummary';
 import { useStoreCart } from '../lib/useStoreCart';
@@ -13,18 +14,15 @@ import {
   House, LayoutGrid, ListFilter, Menu, CheckCircle2,
   ChevronDown,
   Images,
-  ArrowLeft,
   MapPin,
   Minus,
   Navigation,
   Package,
   Plus,
-  Printer,
   ShoppingBag,
   ShoppingCart,
   ArrowRight, ChevronLeft, ChevronRight,
   Tag,
-  Receipt,
   X,
 } from 'lucide-react';
 import type { DeliveryAssignment, Order, Product } from '@aurelia/shared';
@@ -64,7 +62,12 @@ export const StorefrontPage: React.FC = () => {
     setActiveStoreId,
     refreshProducts,
   } = useStore();
-  const { customerSession, logoutRole } = useAuth();
+  const { customerSession } = useAuth();
+  const openProfile = useOpenProfile();
+  function visitProfile() {
+    if (customerSession) openProfile();
+    else setAuthModalOpen(true);
+  }
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get('q') || '';
   const selectedCategory = searchParams.get('category') || 'All';
@@ -94,28 +97,18 @@ export const StorefrontPage: React.FC = () => {
   const [sort,setSort] = useState('featured');
   const [cart, setCart] = useStoreCart(activeStore?.id, customerSession?.user.id, products);
   const cartOpen = !!customerSession && location.hash === '#cart';
-  const ordersModalOpen = !!customerSession && location.hash === '#orders';
-  function setPanel(panel: 'cart' | 'orders', open: boolean) {
+  function setCartOpen(open: boolean) {
     if (open) {
-      navigate(location.pathname + location.search + '#' + panel, { state: { shoppingPanel: true } });
-    } else if (location.hash === '#' + panel) {
+      navigate(location.pathname + location.search + '#cart', { state: { shoppingPanel: true } });
+    } else if (location.hash === '#cart') {
       if (location.state?.shoppingPanel) navigate(-1);
       else navigate(location.pathname + location.search, { replace: true });
     }
   }
-  const setCartOpen = (open: boolean) => setPanel('cart', open);
-  const setOrdersModalOpen = (open: boolean) => setPanel('orders', open);
   const [cartItemsExpanded, setCartItemsExpanded] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authPrompt, setAuthPrompt] = useState<string | null>(null);
   const [pendingAdd, setPendingAdd] = useState<{ product: Product; qty: number } | null>(null);
-  const [confirmedAdd, setConfirmedAdd] = useState<{ product: Product; qty: number } | null>(null);
-  useEffect(() => {
-    if (!confirmedAdd || !customerSession || !products.length) return;
-    const current = products.find(product => product.id === confirmedAdd.product.id);
-    if (current && current.stockQty > 0) applyCartAddition(current, confirmedAdd.qty);
-    setConfirmedAdd(null);
-  }, [confirmedAdd, customerSession, products]);
 
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
 
@@ -130,7 +123,6 @@ export const StorefrontPage: React.FC = () => {
       ? '14 HAL 3rd Stage, Domlur, Bengaluru' : '');
     if (!customerSession) {
       clearShoppingState();
-      setConfirmedAdd(null);
       setPrintOrder(null);
     }
   }, [customerSession]);
@@ -143,23 +135,17 @@ export const StorefrontPage: React.FC = () => {
 
   // Orders & Live Tracking state
   const [checkoutError,setCheckoutError] = useState('');
-  const [ordersError,setOrdersError] = useState('');
-  const [fetchingOrders,setFetchingOrders] = useState(false);
-  const [requestOrders,setRequestOrders] = useState(false);
   const cartPanel = useRef<HTMLDialogElement>(null);
-  const ordersPanel = useRef<HTMLDialogElement>(null);
-  const [customerTrips, setCustomerTrips] = useState<DeliveryAssignment[]>([]);
-  const [recentOrders, setRecentOrders] = useState<Order[]>([]);
   const [trackedDelivery, setTrackedDelivery] = useState<DeliveryAssignment | null>(null);
   const [printOrder, setPrintOrder] = useState<Order | null>(null);
 
   useEffect(() => {
-    const panel = cartOpen ? cartPanel.current : ordersModalOpen ? ordersPanel.current : null;
+    const panel = cartOpen ? cartPanel.current : null;
     if (!panel) return;
     if (cartOpen) setCartItemsExpanded(true);
     panel.showModal();
     return () => panel.close();
-  }, [cartOpen,ordersModalOpen]);
+  }, [cartOpen,activeStore?.id]);
 
   // Live WebSocket updates for tracked delivery
   useRealtimeChannel(
@@ -389,7 +375,7 @@ export const StorefrontPage: React.FC = () => {
           const { delivery } = await api.getDelivery(deliveryId);
           setTrackedDelivery(delivery);
         } catch {
-          setOrderNotice(`Order ${order.orderNumber} placed. Open Orders to retry tracking.`);
+          setOrderNotice(`Order ${order.orderNumber} placed. Open Profile to retry tracking.`);
         }
       }
     } catch (err) {
@@ -398,31 +384,6 @@ export const StorefrontPage: React.FC = () => {
       setSubmitting(false);
     }
   }
-
-  function openMyOrders() {
-    if (!customerSession) {
-      setRequestOrders(true);
-      setAuthPrompt('Sign in to view your orders and bills.');
-      setAuthModalOpen(true);
-    } else setOrdersModalOpen(true);
-  }
-
-  useEffect(() => {
-    if (!ordersModalOpen || !activeStore || !customerSession) return;
-    let current = true;
-    setOrdersError('');
-    setFetchingOrders(true);
-    setRecentOrders([]);
-    setCustomerTrips([]);
-    api.getCustomerHistory(activeStore.id, customerSession.token).then(({orders, deliveries})=>{
-      if (current) {
-        setRecentOrders(orders);
-        setCustomerTrips(deliveries);
-      }
-    }).catch(()=>{if(current)setOrdersError('Could not load your orders. Please reopen Orders to retry.')})
-      .finally(()=>{if(current)setFetchingOrders(false)});
-    return ()=>{current=false};
-  }, [ordersModalOpen,activeStore,customerSession]);
 
   if (!activeStore) {
     return error ? null : (
@@ -437,8 +398,8 @@ export const StorefrontPage: React.FC = () => {
   const home = !listMode && !search && selectedCategory==='All';
   const activeTab = menuOpen ? 'Menu' : categoriesOpen ? 'Categories' : home ? 'Home' : 'Products';
   function clearShoppingState(){
-    setTrackedDelivery(null); setCustomerTrips([]); setSlide(0);
-    setRecentOrders([]); setOrderNotice(null); setCheckoutError(''); setPendingAdd(null);
+    setTrackedDelivery(null); setSlide(0);
+    setOrderNotice(null); setCheckoutError(''); setPendingAdd(null);
     setDeliveryAddress(''); setDeliveryLat(12.9612); setDeliveryLng(77.6387);
   }
 
@@ -456,9 +417,7 @@ export const StorefrontPage: React.FC = () => {
           <CategoryMenu key={activeStore.id} names={categories} selected={selectedCategory} choose={handleSelectCategory}
             inspect={setDetailProduct} open={categoriesOpen} onOpenChange={showCategories}/>
           <div className="shop-actions">
-            <button onClick={openMyOrders} aria-label="Track orders and bills"><Receipt size={19}/><span>Orders</span></button>
-            {customerSession?<button title={customerSession.user.name} aria-label="Logout" onClick={()=>{clearShoppingState();logoutRole('customer')}}><span>Logout</span><ArrowRight size={18}/></button>:
-              <button aria-label="Customer login or register" onClick={()=>setAuthModalOpen(true)}><ArrowLeft size={18}/><span>Sign in</span></button>}
+            <ProfileEntry onClick={visitProfile} />
           </div>
         </div>
       </header>
@@ -948,74 +907,6 @@ export const StorefrontPage: React.FC = () => {
         </aside>
       </dialog>
 
-      {/* Orders & Tracking Modal */}
-      {ordersModalOpen && (
-        <dialog aria-label="Your orders" ref={ordersPanel} onCancel={()=>setOrdersModalOpen(false)} className="orders-dialog">
-          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-              <h2 className="font-heading font-bold text-lg">
-                Recent Orders & Printable Bills — {activeStore.name}
-              </h2>
-              <button
-                type="button"
-                aria-label="Close orders" onClick={() => setOrdersModalOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-5 divide-y divide-slate-200">
-              {ordersError ? <p role="alert" className="text-red-800">{ordersError}</p> : fetchingOrders ? <p>Loading orders…</p> : !recentOrders.length && <p>No orders yet for this store.</p>}
-              {recentOrders.map((ord) => (
-                <div key={ord.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-sm text-slate-900">
-                        {ord.orderNumber}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                        {ord.status}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold">
-                        {ord.channel}
-                      </span>
-                    </div>
-                    <div className="text-xs text-slate-600 mt-0.5">
-                      {ord.customerName} · {ord.items.length} items · {formatMoney(ord.grandTotal, cur)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {ord.requiresDelivery && (
-                      <button
-                        type="button"
-                        onClick={()=>{
-                          const delivery=customerTrips.find(trip=>trip.orderId===ord.id);
-                          if (!delivery){setOrdersError('Tracking is not available for this order yet.');return}
-                          setTrackedDelivery(delivery);setOrdersModalOpen(false);
-                          window.scrollTo(0,0);
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-orange-50 text-orange-800 border border-orange-200 text-xs font-semibold hover:bg-orange-100 cursor-pointer"
-                      >
-                        <Navigation className="w-3.5 h-3.5" />
-                        Track GPS
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {setOrdersModalOpen(false);setPrintOrder(ord)}}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer"
-                    >
-                      <Printer className="w-3.5 h-3.5" />
-                      Print Bill
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </dialog>
-      )}
-
       {printOrder && (
         <PrintBillModal
           order={printOrder}
@@ -1037,13 +928,9 @@ export const StorefrontPage: React.FC = () => {
         <CustomerAuthModal
           storeId={activeStore.id}
           promptMessage={authPrompt}
-          onSuccess={() => {
-            if (requestOrders) setOrdersModalOpen(true);
-            setConfirmedAdd(pendingAdd);
-            setAuthPrompt(null);
-          }}
+          onSuccess={accountId => openProfile(accountId, pendingAdd)}
           onClose={() => {
-            setAuthModalOpen(false); setPendingAdd(null); setRequestOrders(false);
+            setAuthModalOpen(false); setPendingAdd(null);
             setAuthPrompt(null);
           }}
         />
