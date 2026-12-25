@@ -1,4 +1,5 @@
-import { ProfileEntry, useOpenProfile } from '../components/ProfileEntry';
+import { ShoppingDock } from '../components/ShoppingDock';
+import { useOpenProfile } from '../components/ProfileEntry';
 import { BasketSummary } from '../components/BasketSummary';
 import { useStoreCart } from '../lib/useStoreCart';
 import { FloatingCart } from '../components/FloatingCart';
@@ -7,8 +8,6 @@ import './surfaces.css';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
-  Grid,
-  Home,
   Images,
   MapPin,
   Minus,
@@ -17,7 +16,6 @@ import {
   RotateCcw,
   ShoppingBag,
   Sparkles,
-  User,
 } from 'lucide-react';
 import type { DeliveryAssignment, Order, Product } from '@aurelia/shared';
 import { calculateLineItem, round2 } from '@aurelia/shared';
@@ -269,7 +267,6 @@ export const CustomerAppPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <ProfileEntry onClick={visitProfile} />
             <button
               type="button"
               onClick={() => setShowSplash(true)}
@@ -621,32 +618,8 @@ export const CustomerAppPage: React.FC = () => {
         {tab !== 'cart' && !showSplash && !printOrder && (
           <BasketSummary cart={cart} currency={cur} customerApp onOpen={() => setTab('cart')} />
         )}
-        {/* Bottom app navigation (48px+ touch targets) */}
-        <nav
-          aria-label="Customer App Tabs"
-          className="bg-white border-t border-slate-200 grid grid-cols-4 px-1 py-1.5 shrink-0"
-        >
-          {(
-            [
-              { id: 'home', label: 'Home', icon: Home },
-              { id: 'browse', label: 'Shop', icon: Grid },
-              { id: 'track', label: 'GPS', icon: Navigation },
-              { id: 'wallet', label: 'Account', icon: User },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-current={tab===item.id ? 'page' : undefined} onClick={() => item.id === 'wallet' ? visitProfile() : setTab(item.id)}
-              className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-bold transition cursor-pointer ${
-                tab === item.id ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <item.icon className="w-4 h-4" />
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </nav>
+        <ShoppingDock active={tab === 'home' ? 'Home' : tab === 'browse' ? 'Products' : null}
+          onProfile={visitProfile} onPage={products => setTab(products ? 'browse' : 'home')} />
       </div>
 
       <FloatingCart

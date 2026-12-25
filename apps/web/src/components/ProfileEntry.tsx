@@ -9,11 +9,11 @@ export function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 }
 
-export function ProfileEntry({ onClick }: { onClick: () => void }) {
+export function ProfileEntry({ onClick, current }: { onClick: () => void; current: boolean }) {
   const { customerSession, checkingCustomer } = useAuth();
   const name = customerSession?.user.name;
   return (
-    <button className="profile-entry" aria-label={name ? 'Profile, ' + name : 'Profile'}
+    <button className="profile-entry" aria-current={current ? 'page' : undefined} aria-label={name ? 'Profile, ' + name : 'Profile'}
       onClick={onClick} disabled={checkingCustomer}>
       {name ? <b aria-hidden="true">{initials(name)}</b> : <CircleUserRound size={21} />}
       <span>Profile</span>

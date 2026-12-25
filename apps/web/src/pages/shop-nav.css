@@ -29,7 +29,6 @@
 .shop .catalogue-heading h2 {overflow-wrap:anywhere;min-width:0}
 @media(min-width:901px) {
   .shop .catalog-menu {margin-inline-start:auto}
-  .shop .shop-actions {margin-left:0}
 }
 @media(prefers-reduced-motion:no-preference){
   .shop .checkout-dialog[open]>div {animation:checkout-in .22s ease-out}
@@ -37,28 +36,26 @@
   @keyframes checkout-in {from {opacity:.6;transform:translateX(22px)}}
   @keyframes screen-in {from {opacity:.55;transform:translateY(4px)}}
 }
-.shop .shop-actions{gap:8px}
-.shop .shop-actions button {min-width:44px;height:44px;padding-inline:12px;font-size:14px}
-.shop .shop-actions button:last-child {color:white;background:var(--pine);box-shadow:var(--action);--focus-color:#007450}
-.shop .shop-actions button:last-child:hover{background:var(--leaf)}
 .shop-dock {
   position:fixed;
   left:50%;
   transform:translateX(-50%);
   bottom:calc(16px + env(safe-area-inset-bottom));
   z-index:42;
-  width:min(600px,94vw);
+  width:min(720px,96vw);
   background:#073e32;
   padding:7px;
   border:1px solid #ffffff50;
   border-radius:24px;
   box-shadow:0 10px 32px #06251c40,0 2px 6px #06251c26,inset 0 1px 1px #ffffff30;
   display:grid;
-  grid-template-columns:1fr 1.2fr 1.08fr .9fr;
-  gap:8px;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  --dock-gap:8px;
+  gap:var(--dock-gap);
   --focus-color:#f6ffde;
 }
 .shop-dock button {
+  min-width:0; padding:0;
   display:flex;
   justify-content:center;
   align-items:center;
@@ -73,17 +70,17 @@
 .shop-dock svg {width:20px;height:20px;stroke-width:1.9}
 .shop-dock button:hover{background:#ffffff1a}
 .shop-dock button:is([aria-current=page],[aria-expanded=true]){
-  background:#e0f5ae;
+  background:transparent;
   color:#113f31;
-  box-shadow:inset 0 1px 1px #fff,0 3px 8px #041b19a1;
 }
+.shop-dock .profile-entry b {width:22px;min-width:22px;height:22px;font-size:10px}
+.shop-dock .profile-entry[aria-current] b {background:var(--pine,#073e32);color:white}
 .shop-dock button:focus-visible {outline-offset:0}
 .shop :is(button,select,input,textarea,a){scroll-margin-block:calc(var(--shop-header-height) + 10px) calc(100px + env(safe-area-inset-bottom))}
 
 .shop .mobile-nav-body {font-weight:600}
 .shop .mobile-nav-body a {color:#143d32}
 @media(min-width:901px) and (max-width:1140px) {
-  .shop .shop-actions button:last-child span {display:block}
   .shop .wordmark {font-size:20px}
   .shop .wordmark img {width:30px}
   .shop .mainbar {gap:10px}
@@ -98,25 +95,19 @@
     padding:8px 0;
     align-content:center;
   }
-  .shop .shop-actions {grid-column:2;grid-row:1;justify-self:end}
+  .shop .mainbar > .wordmark {grid-column:1/-1;justify-self:center}
   .shop .shop-location{grid-row:2;grid-column:1 / -1;width:100%;padding-inline:0;gap:5px}
   .shop-location strong{font-size:13px}
   .shop-location small{font-size:11px}
-  .shop .shop-actions button span{display:inline}
-  .shop .shop-actions button:last-child{height:40px}
 }
 @media(max-width:620px){
-  .shop-dock{width:100%;border-radius:20px 20px 0 0;bottom:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));grid-template-columns:1fr 1.16fr 1fr 1fr;gap:4px}
+  .shop-dock{width:100%;border-radius:20px 20px 0 0;bottom:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));--dock-gap:2px}
   .shop-dock button{flex-direction:column;gap:4px;font-size:11px;min-height:54px;border-radius:14px}
-  .shop .shop-actions button {padding-inline:8px;gap:5px;font-size:13px}
-  .shop .shop-actions button:first-child span{display:none}
-  .shop .shop-actions{gap:4px}
   .shop-location svg:first-child{width:16px}
   .shop .mainbar{column-gap:6px}
 }
 @media(max-width:365px) {
 
-  .shop .shop-actions button:last-child{font-size:12px}
   .shop .wordmark{font-size:17px}
 }
 @media(max-height:480px) {
@@ -170,4 +161,60 @@
     content:'Search store'; position:absolute;left:40px;font-size:14px;pointer-events:none;
   }
   .shop .store-menu-search .find-products {position:relative}
+}
+
+.customer-phone > .shop-dock {
+  position:relative;left:auto;bottom:auto;transform:none;width:100%;flex:none;--dock-gap:2px;
+
+  border-radius:18px 18px 0 0;gap:2px;padding-inline:4px;
+}
+.customer-phone > .shop-dock button {
+  flex-direction:column;gap:4px;min-height:50px;
+  color:#f2fff6;font-size:11px;border-radius:12px;
+}
+.customer-phone > .shop-dock button[aria-current] {background:transparent;color:#113f31;box-shadow:none}
+@media(max-width:365px) {
+  .shop-dock button, .customer-phone > .shop-dock button {font-size:10px}
+}
+
+.shop-dock {isolation:isolate;--dock-index:0}
+.shop-dock[data-active="Categories"] {--dock-index:1}
+.shop-dock[data-active="Menu"] {--dock-index:2}
+.shop-dock[data-active="Products"] {--dock-index:3}
+.shop-dock[data-active="Profile"] {--dock-index:4}
+.shop-dock::before {
+  content:""; position:absolute; grid-column:1/2; grid-row:1/2; inset:0;
+  transform:translateX(calc(var(--dock-index) * (100% + var(--dock-gap))));
+  background:#e0f5ae; border-radius:15px; pointer-events:none; z-index:-1;
+  box-shadow:inset 0 1px 1px #fff,0 3px 8px #041b19a1;
+}
+.shop-dock[data-active="none"]::before {opacity:0}
+.shop-dock button:nth-child(3) svg {
+  background:#c9f2ab; color:#073e32; border-radius:10px; width:32px; height:30px; padding:5px;
+}
+.shop-dock button:nth-child(3)[aria-expanded=true] svg {background:#073e32;color:white;transform:rotate(90deg)}
+@media(max-width:620px) {
+  .shop-dock button:nth-child(3) svg {height:26px;width:32px;padding:3px}
+  .shop-dock::before {border-radius:13px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .shop-dock::before {transition:transform .27s cubic-bezier(.22,.8,.22,1),opacity .16s}
+  .shop-dock button,.shop-dock button svg {transition:transform .18s ease,color .16s,background-color .2s}
+  .shop-dock button:active {transform:scale(.94)}
+  @media(hover:hover){.shop-dock button:hover {transform:translateY(-2px)}}
+}
+
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  .shop-dock {
+    background:linear-gradient(120deg,rgba(11,78,62,.93),rgba(4,53,43,.89));
+    -webkit-backdrop-filter:blur(18px) saturate(125%);
+    backdrop-filter:blur(18px) saturate(125%);
+    border-color:#ffffff59;
+  }
+}
+.shop-dock button:nth-child(3) svg {
+  box-shadow:0 0 13px #b8fc8d45,inset 0 1px 1px #ffffff70;
+}
+@media(prefers-reduced-transparency:reduce) {
+  .shop-dock {background:#073e32;backdrop-filter:none;-webkit-backdrop-filter:none}
 }

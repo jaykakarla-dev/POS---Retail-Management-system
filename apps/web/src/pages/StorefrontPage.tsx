@@ -1,4 +1,5 @@
-import { ProfileEntry, useOpenProfile } from '../components/ProfileEntry';
+import { ShoppingDock } from '../components/ShoppingDock';
+import { useOpenProfile } from '../components/ProfileEntry';
 import { StorePicker } from '../components/StorePicker';
 import { BasketSummary } from '../components/BasketSummary';
 import { useStoreCart } from '../lib/useStoreCart';
@@ -11,7 +12,7 @@ import './shop-nav.css';
 import { catalogueFilters } from '../lib/catalogue';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  House, LayoutGrid, ListFilter, Menu, CheckCircle2,
+  CheckCircle2,
   ChevronDown,
   Images,
   MapPin,
@@ -416,17 +417,15 @@ export const StorefrontPage: React.FC = () => {
           }} />
           <CategoryMenu key={activeStore.id} names={categories} selected={selectedCategory} choose={handleSelectCategory}
             inspect={setDetailProduct} open={categoriesOpen} onOpenChange={showCategories}/>
-          <div className="shop-actions">
-            <ProfileEntry onClick={visitProfile} />
-          </div>
         </div>
       </header>
-      <nav className="shop-dock no-print" aria-label="Shopping navigation">
-        <button aria-current={activeTab==='Home'?'page':undefined} onClick={()=>showPage(false)}><House/>Home</button>
-        <button data-catalog-toggle="true" aria-expanded={categoriesOpen} onClick={()=>showCategories(!categoriesOpen)}><LayoutGrid/>Categories</button>
-        <button aria-current={activeTab==='Products'?'page':undefined} onClick={()=>showPage(true)}><ListFilter/>Products</button>
-        <button aria-expanded={menuOpen} aria-haspopup="dialog" onClick={()=>navigate(location.pathname+location.search+'#menu',{replace:categoriesOpen,state:{mobileMenu:true}})}><Menu/>Menu</button>
-      </nav>
+      <ShoppingDock active={activeTab} onPage={showPage} onProfile={() => {
+        if (categoriesOpen && !customerSession) showCategories(false);
+        visitProfile();
+      }} onCategories={() => showCategories(!categoriesOpen)}
+        onMenu={() => navigate(location.pathname + location.search + '#menu', {
+          replace: categoriesOpen, state: { mobileMenu: true },
+        })} />
       <MobileNavigation storefront inspect={setDetailProduct} onSearch={q => {
         setSearchParams({ view: 'products', q: q.trim() }, { replace: true });
         window.scrollTo(0, 0);

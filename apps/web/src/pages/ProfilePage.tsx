@@ -1,3 +1,4 @@
+import { ShoppingDock } from '../components/ShoppingDock';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronDown, ChevronRight, CircleUserRound, LogOut, Mail, MapPin, Package, Phone, Printer, RefreshCw, ShoppingBag } from 'lucide-react';
@@ -24,7 +25,7 @@ export function ProfilePage() {
   const [login, setLogin] = useState(false);
   const goBack = () => state?.fromShop ? navigate(-1) : navigate(home, { replace: true });
   return (
-    <div className="account-page">
+    <><div className="account-page">
       <header className="no-print"><div>
         <Wordmark />
         <button onClick={goBack}><ArrowLeft size={17}/>Continue shopping</button>
@@ -41,6 +42,13 @@ export function ProfilePage() {
         </main>
       )}
     </div>
+      <ShoppingDock active="Profile" onProfile={() => {
+        if (!customerSession) setLogin(true);
+        else window.scrollTo(0, 0);
+      }} onPage={products => navigate(state?.customerApp
+        ? (products ? '/customer-app#browse' : '/customer-app')
+        : (products ? '/?view=products' : '/'))} />
+    </>
   );
 }
 
