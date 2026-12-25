@@ -15,13 +15,13 @@ export function ShoppingDock({ active, onProfile, onPage, onCategories, onMenu }
   const page = onPage ?? ((products: boolean) => navigate(products ? '/?view=products' : '/'));
   const open = (hash: string) => navigate('/#' + hash, { state: { mobileMenu: true } });
   return (
-    <nav className="shop-dock no-print" data-active={active || 'none'} aria-label="Shopping navigation">
-      <button aria-current={active === 'Home' ? 'page' : undefined} onClick={() => page(false)}><House/>Home</button>
-      <button data-catalog-toggle="true" aria-expanded={active === 'Categories'}
-        onClick={onCategories ?? (() => open('categories'))}><LayoutGrid/>Categories</button>
-      <button aria-expanded={active === 'Menu'} aria-haspopup="dialog"
-        onClick={onMenu ?? (() => open('menu'))}><Menu/>Menu</button>
-      <button aria-current={active === 'Products' ? 'page' : undefined} onClick={() => page(true)}><ListFilter/>Products</button>
+    <nav className="shop-dock no-print" aria-label="Shopping navigation">
+      <button aria-label="Home" aria-current={active === 'Home' ? 'page' : undefined} onClick={() => page(false)}><House/></button>
+      <button aria-label="Categories" data-catalog-toggle="true" aria-expanded={active === 'Categories'}
+        onClick={onCategories ?? (() => open('categories'))}><LayoutGrid/></button>
+      <button aria-label="Menu" aria-expanded={active === 'Menu'} aria-haspopup="dialog"
+        onClick={onMenu ?? (() => open('menu'))}><Menu/></button>
+      <button aria-label="Products" aria-current={active === 'Products' ? 'page' : undefined} onClick={() => page(true)}><ListFilter/></button>
       <ProfileEntry current={active === 'Profile'} onClick={onProfile} />
     </nav>
   );

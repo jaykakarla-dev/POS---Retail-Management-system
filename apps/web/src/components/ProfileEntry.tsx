@@ -1,4 +1,4 @@
-import { CircleUserRound } from 'lucide-react';
+import { UserRound } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { Product } from '@aurelia/shared';
 import { useAuth } from '../context/AuthContext';
@@ -15,8 +15,7 @@ export function ProfileEntry({ onClick, current }: { onClick: () => void; curren
   return (
     <button className="profile-entry" aria-current={current ? 'page' : undefined} aria-label={name ? 'Profile, ' + name : 'Profile'}
       onClick={onClick} disabled={checkingCustomer}>
-      {name ? <b aria-hidden="true">{initials(name)}</b> : <CircleUserRound size={21} />}
-      <span>Profile</span>
+      <UserRound aria-hidden="true" />
     </button>
   );
 }
